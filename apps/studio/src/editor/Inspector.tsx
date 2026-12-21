@@ -1,0 +1,386 @@
+import {
+  componentCatalog,
+  createElementId,
+  type JsonSchema,
+  type Spec,
+  type SpecElement,
+} from "@ai-admin/page-schema";
+import { useState, type ReactNode } from "react";
+import type { TemplateSlot } from "../api/templates";
+import { insertElement, removeElement, replaceProps } from "../spec/page-state";
+import { EventsPanel } from "./events/EventsPanel";
+import { PageSourceForm } from "./forms/PageSourceForm";
+import { PropsForm } from "./forms/PropsForm";
+import { StateForm } from "./forms/StateForm";
+
+const eventKeys = new Set<string>(["action"]);
+
+const appearanceKeys = new Set([
+  "direction",
+  "align",
+  "gap",
+  "size",
+  "placement",
+  "centered",
+  "height",
+  "hoverColor",
+  "tableWidth",
+  "width",
+]);
+
+function pickSchema(schema: JsonSchema, keys: string[]) {
+  const properties = Object.fromEntries(
+    keys.flatMap((key) => (schema.properties?.[key] ? [[key, schema.properties[key]]] : [])),
+  );
+  return {
+    ...schema,
+    properties,
+    required: schema.required?.filter((key) => keys.includes(key)),
+  };
+}
+
+export function Inspector({
+  spec,
+  selectedId,
+  onChange,
+  onRemove,
+  slots,
+  onSlotsChange,
+}: {
+  spec: Spec;
+  selectedId: string | null;
+  onChange: (spec: Spec) => void;
+  onRemove: (id: string) => void;
+  slots?: TemplateSlot[];
+  onSlotsChange?: (slots: TemplateSlot[]) => void;
+}) {
+  const [panel, setPanel] = useState<"props" | "appearance" | "events">("props");
+  const selected = selectedId ? spec.elements[selectedId] : null;
+  const definition = componentCatalog.find((item) => item.type === selected?.type);
+  const schema = definition?.propsSchema;
+  const keys = Object.keys(schema?.properties ?? {});
+  const appearance = keys.filter((key) => {
+    if (key === "columns") {
+      const type = schema?.properties?.columns?.type;
+      return type === "number" || type === "integer";
+    }
+    return appearanceKeys.has(key);
+  });
+  const events = keys.filter((key) => eventKeys.has(key));
+  const propsKeys = keys.filter((key) => key !== "source" && !appearance.includes(key) && !events.includes(key));
+  const panels = [
+    ["props", "属性"],
+    ["appearance", "外观"],
+    ["events", "事件"],
+  ] as const;
+
+  return (
+    <aside className="flex min-h-0 flex-col border-l border-[#f0f0f0] bg-white">
+      <div className="flex h-10 border-b border-[#f0f0f0]">
+        {panels.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={`h-10 flex-1 text-[13px] ${
+              panel === id ? "border-b-2 border-[#1677ff] text-[#1677ff]" : "text-[#595959]"
+            }`}
+            onClick={() => setPanel(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {selected && definition && schema && selectedId ? (
+          <InspectorBody
+            spec={spec}
+            selectedId={selectedId}
+            panel={panel}
+            schema={schema}
+            propsKeys={propsKeys}
+            appearance={appearance}
+            onChange={onChange}
+            onRemove={onRemove}
+            slots={slots}
+            onSlotsChange={onSlotsChange}
+          />
+        ) : (
+          <p className="px-3 py-3 text-xs text-[#8c8c8c]">在画布上点选一个组件。</p>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function InspectorBody({
+  spec,
+  selectedId,
+  panel,
+  schema,
+  propsKeys,
+  appearance,
+  onChange,
+  onRemove,
+  slots,
+  onSlotsChange,
+}: {
+  spec: Spec;
+  selectedId: string;
+  panel: "props" | "appearance" | "events";
+  schema: JsonSchema;
+  propsKeys: string[];
+  appearance: string[];
+  onChange: (spec: Spec) => void;
+  onRemove: (id: string) => void;
+  slots?: TemplateSlot[];
+  onSlotsChange?: (slots: TemplateSlot[]) => void;
+}) {
+  const selected = spec.elements[selectedId];
+  const writeProps = (props: unknown) => onChange(replaceProps(spec, selectedId, props as SpecElement["props"]));
+  if (!selected) {
+    return null;
+  }
+  if (panel === "appearance") {
+    return (
+      <PanelSection title="外观">
+        {appearance.length > 0 ? (
+          <PropsForm schema={pickSchema(schema, appearance)} value={selected.props} onChange={writeProps} />
+        ) : (
+          <p className="text-xs text-[#8c8c8c]">暂无外观配置</p>
+        )}
+      </PanelSection>
+    );
+  }
+  if (panel === "events") {
+    return <EventsPanel spec={spec} selectedId={selectedId} onChange={onChange} />;
+  }
+  return (
+    <div>
+      <div className="flex h-8 items-center justify-between border-b border-[#f0f0f0] px-3">
+        <span className="text-xs text-[#595959]">组件 ID</span>
+        <span className="truncate font-mono text-xs text-[#262626]">{selectedId}</span>
+      </div>
+      {selectedId === spec.root ? (
+        <>
+          <PanelSection title="数据源">
+            <PageSourceForm value={spec.source} onChange={(source) => onChange({ ...spec, source })} />
+          </PanelSection>
+          <PanelSection title="状态">
+            <StateForm
+              value={spec.state}
+              onChange={(state) => {
+                if (state) {
+                  onChange({ ...spec, state });
+                  return;
+                }
+                const next = { ...spec };
+                delete next.state;
+                onChange(next);
+              }}
+            />
+          </PanelSection>
+        </>
+      ) : null}
+      {selected.type === "Service" ? (
+        <PanelSection title="数据源">
+          <PageSourceForm
+            hint="这块区域的公共数据。页面出现时请求，供区域内的后续事件使用。表格列表仍在表格上配置。"
+            value={selected.props}
+            onChange={writeProps}
+          />
+        </PanelSection>
+      ) : null}
+      {selected.type === "Table" ? (
+        <PanelSection title="数据源">
+          <PageSourceForm
+            hint="这张表的列表接口。同一区域里的查询、重置、翻页和刷新都请求这里。"
+            value={selected.props.source}
+            onChange={(source) => writeProps({ ...selected.props, source })}
+          />
+        </PanelSection>
+      ) : null}
+      {selected.type === "Tabs" ? (
+        <PanelSection title="页签">
+          <TabTitles
+            spec={spec}
+            tabsId={selectedId}
+            onRename={(childId, title) => {
+              const child = spec.elements[childId];
+              if (!child || child.type !== "Tab") {
+                return;
+              }
+              onChange(replaceProps(spec, childId, { ...child.props, title }));
+            }}
+            onAdd={() => {
+              if (selected.type !== "Tabs") {
+                return;
+              }
+              const id = createElementId();
+              onChange(
+                insertElement(spec, selectedId, selected.children.length, id, {
+                  id,
+                  type: "Tab",
+                  props: { title: "新页签" },
+                  children: [],
+                }),
+              );
+            }}
+            onRemove={(childId) => onChange(removeElement(spec, childId))}
+          />
+        </PanelSection>
+      ) : null}
+      {propsKeys.length > 0 && selected.type !== "Service" ? (
+        <PanelSection title="属性">
+          <PropsForm schema={pickSchema(schema, propsKeys)} value={selected.props} onChange={writeProps} />
+        </PanelSection>
+      ) : selectedId !== spec.root && selected.type !== "Tabs" ? (
+        <PanelSection title="属性">
+          <p className="text-xs text-[#8c8c8c]">暂无属性</p>
+        </PanelSection>
+      ) : null}
+      {slots && onSlotsChange && slotTypes.has(selected.type) ? (
+        <PanelSection title="模板插槽">
+          <SlotMark element={selected} slots={slots} onChange={onSlotsChange} />
+        </PanelSection>
+      ) : null}
+      {selectedId !== spec.root ? (
+        <button type="button" className="mx-3 my-3 text-xs text-[#cf1322]" onClick={() => onRemove(selectedId)}>
+          删除组件
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+const slotTypes = new Set<SpecElement["type"]>(["SearchBar", "Table", "Form"]);
+
+const slotHints: Partial<Record<SpecElement["type"], string>> = {
+  SearchBar: "套用时让用户填查询字段。",
+  Table: "套用时让用户填表格标题、列表接口和列。",
+  Form: "套用时让用户填表单标题和字段。",
+};
+
+function defaultSlotLabel(element: SpecElement) {
+  if (element.type === "Table") {
+    return element.props.title || "表格";
+  }
+  if (element.type === "Form") {
+    return element.props.title || "表单";
+  }
+  return "查询条件";
+}
+
+function SlotMark({
+  element,
+  slots,
+  onChange,
+}: {
+  element: SpecElement;
+  slots: TemplateSlot[];
+  onChange: (slots: TemplateSlot[]) => void;
+}) {
+  const slot = slots.find((item) => item.nodeId === element.id);
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="flex items-center gap-2 text-xs text-[#262626]">
+        <input
+          type="checkbox"
+          checked={Boolean(slot)}
+          onChange={(event) => {
+            if (!event.target.checked) {
+              onChange(slots.filter((item) => item.nodeId !== element.id));
+              return;
+            }
+            onChange([
+              ...slots,
+              { key: `slot-${Date.now().toString(36)}`, nodeId: element.id, label: defaultSlotLabel(element) },
+            ]);
+          }}
+        />
+        套用模板时让用户填写
+      </label>
+      {slot ? (
+        <div className="grid min-h-7 grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2">
+          <span className="text-xs text-[#595959]">向导标题</span>
+          <input
+            aria-label="插槽名称"
+            className="h-7 w-full min-w-0 rounded border border-[#d9d9d9] bg-white px-2 text-xs outline-none focus:border-[#1677ff]"
+            value={slot.label}
+            maxLength={64}
+            onChange={(event) =>
+              onChange(slots.map((item) => (item.nodeId === element.id ? { ...item, label: event.target.value } : item)))
+            }
+          />
+        </div>
+      ) : null}
+      <p className="text-[11px] leading-4 text-[#8c8c8c]">{slotHints[element.type]}</p>
+    </div>
+  );
+}
+
+function TabTitles({
+  spec,
+  tabsId,
+  onRename,
+  onAdd,
+  onRemove,
+}: {
+  spec: Spec;
+  tabsId: string;
+  onRename: (childId: string, title: string) => void;
+  onAdd: () => void;
+  onRemove: (childId: string) => void;
+}) {
+  const tabs = spec.elements[tabsId];
+  if (!tabs || tabs.type !== "Tabs") {
+    return null;
+  }
+  const pages = tabs.children.flatMap((id) => {
+    const child = spec.elements[id];
+    return child?.type === "Tab" ? [{ id, title: child.props.title }] : [];
+  });
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex justify-end">
+        <button type="button" className="text-xs text-[#1677ff]" onClick={onAdd}>
+          添加
+        </button>
+      </div>
+      {pages.map((page, index) => (
+        <div key={page.id} className="grid min-h-7 grid-cols-[4.5rem_minmax(0,1fr)_1rem] items-center gap-2">
+          <span className="truncate text-xs text-[#595959]">页签 {index + 1}</span>
+          <input
+            className="h-7 w-full min-w-0 rounded border border-[#d9d9d9] bg-white px-2 text-xs outline-none focus:border-[#1677ff]"
+            value={page.title}
+            onChange={(event) => onRename(page.id, event.target.value)}
+          />
+          <button
+            type="button"
+            aria-label={`删除页签 ${index + 1}`}
+            className="text-sm text-muted-foreground"
+            onClick={() => onRemove(page.id)}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PanelSection({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section className="border-b border-[#f0f0f0]">
+      <button
+        type="button"
+        className="flex h-9 w-full items-center justify-between bg-[#fafafa] px-3 text-left text-xs text-[#262626]"
+        onClick={() => setOpen((current) => !current)}
+      >
+        {title}
+        <span className="text-[#8c8c8c]">{open ? "▴" : "▾"}</span>
+      </button>
+      {open ? <div className="flex flex-col gap-2 px-3 py-2">{children}</div> : null}
+    </section>
+  );
+}

@@ -1,0 +1,37 @@
+{
+  "name": "@ai-admin/component-kit",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@ai-admin/page-schema": "workspace:*",
+    "@visactor/react-vtable": "^1.26.9",
+    "@visactor/vtable": "^1.26.9",
+    "@visactor/vtable-gantt": "1.26.9",
+    "@visactor/vtable-plugins": "1.26.9",
+    "antd": "^6.1.1",
+    "dayjs": "^1.11.19"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "^10.1.10",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "storybook": "^10.1.10",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "storybook": "storybook dev -p 6006 --host 127.0.0.1",
+    "build-storybook": "storybook build"
+  }
+}

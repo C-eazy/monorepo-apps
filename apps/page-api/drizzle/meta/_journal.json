@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797834600000,
+      "tag": "0000_studio_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797838672128,
+      "tag": "0001_red_prism",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797838897169,
+      "tag": "0002_template_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797839266427,
+      "tag": "0003_template_publish_and_delete",
+      "breakpoints": true
+    }
+  ]
+}

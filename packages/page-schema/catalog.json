@@ -1,0 +1,3125 @@
+{
+  "catalogId": "ai-admin.components",
+  "version": "2.36.0",
+  "jsonSchema": "https://json-schema.org/draft/2020-12/schema",
+  "components": [
+    {
+      "type": "Stack",
+      "grain": "layout",
+      "description": "层叠布局。direction 决定横排或竖排。",
+      "props": [
+        "direction",
+        "align",
+        "gap"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "align": {
+            "type": "string",
+            "enum": [
+              "start",
+              "center",
+              "end"
+            ]
+          },
+          "gap": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "direction",
+          "align",
+          "gap"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Row",
+      "grain": "layout",
+      "description": "横向布局。子节点从左到右排列。",
+      "props": [
+        "align",
+        "gap"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "align": {
+            "type": "string",
+            "enum": [
+              "start",
+              "center",
+              "end"
+            ]
+          },
+          "gap": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "align",
+          "gap"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Column",
+      "grain": "layout",
+      "description": "纵向布局。子节点从上到下排列。",
+      "props": [
+        "align",
+        "gap"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "align": {
+            "type": "string",
+            "enum": [
+              "start",
+              "center",
+              "end"
+            ]
+          },
+          "gap": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "align",
+          "gap"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Grid",
+      "grain": "layout",
+      "description": "栅格布局。columns 决定一行放几列。",
+      "props": [
+        "columns",
+        "gap"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "gap": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "columns",
+          "gap"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Card",
+      "grain": "layout",
+      "description": "卡片容器。title 是卡片标题，内部可放其他组件。",
+      "props": [
+        "title"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Dialog",
+      "grain": "layout",
+      "description": "弹窗。在画布里配置弹窗中的页面，按钮或单元格的点击事件用「打开弹窗」打开它，用「关闭弹窗」关掉。title 是标题，width 是宽度。里面的表格使用自己的列表接口，弹窗打开后才请求。",
+      "props": [
+        "title",
+        "width"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 360,
+            "maximum": 1200
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Tabs",
+      "grain": "layout",
+      "description": "页签容器。每个子节点是一个页签，同一时间只显示当前页里的组件。type 为 line 或 card，size 为 small、middle 或 large，placement 为 top、bottom、start 或 end，centered 决定页签是否居中。",
+      "props": [
+        "type",
+        "size",
+        "placement",
+        "centered"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "type": {
+            "default": "line",
+            "type": "string",
+            "enum": [
+              "line",
+              "card"
+            ]
+          },
+          "size": {
+            "default": "middle",
+            "type": "string",
+            "enum": [
+              "small",
+              "middle",
+              "large"
+            ]
+          },
+          "placement": {
+            "default": "top",
+            "type": "string",
+            "enum": [
+              "top",
+              "bottom",
+              "start",
+              "end"
+            ]
+          },
+          "centered": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "size",
+          "placement",
+          "centered"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Tab",
+      "grain": "layout",
+      "description": "页签页。title 是页签上的文字，内部放这一页要显示的表格或其他组件。",
+      "props": [
+        "title"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Service",
+      "grain": "data",
+      "description": "区域公共数据。页面出现时请求，供这块区域里的后续事件使用。表格列表接口配在表格自己的 source 上。url 是接口地址，method 为 GET 或 POST，listKey 是列表字段，totalKey 是总数字段。",
+      "props": [
+        "url",
+        "method",
+        "listKey",
+        "totalKey"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "GET",
+              "POST"
+            ]
+          },
+          "listKey": {
+            "type": "string"
+          },
+          "totalKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Heading",
+      "grain": "block",
+      "description": "页面标题。title 是主标题，description 是说明。",
+      "props": [
+        "title",
+        "description"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Button",
+      "grain": "block",
+      "description": "操作按钮。title 是按钮文字，description 是说明，action 是动作标识。",
+      "props": [
+        "title",
+        "description",
+        "action"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "SearchBar",
+      "grain": "block",
+      "description": "搜索栏。字段可以是输入、选择、双列选择或日期。选择可多选，optionsSource 可接远程选项。日期可以是单日、范围、月份或日期时间。layout 为 inline 时标签和控件在同一行，四种字段都支持；为 vertical 时标签在控件上方。",
+      "props": [
+        "title",
+        "description",
+        "layout",
+        "fields"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "vertical",
+              "inline"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "select",
+                    "resizeSelect",
+                    "date"
+                  ]
+                },
+                "placeholder": {
+                  "type": "string"
+                },
+                "defaultValue": {
+                  "type": "string"
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 120,
+                  "maximum": 480
+                },
+                "disabled": {
+                  "type": "boolean"
+                },
+                "multiple": {
+                  "type": "boolean"
+                },
+                "picker": {
+                  "type": "string",
+                  "enum": [
+                    "date",
+                    "range",
+                    "month",
+                    "datetime"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "optionsSource": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "GET",
+                        "POST"
+                      ]
+                    },
+                    "listKey": {
+                      "type": "string"
+                    },
+                    "valueKey": {
+                      "type": "string"
+                    },
+                    "labelKey": {
+                      "type": "string"
+                    },
+                    "descriptionKey": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "type"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "fields"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Form",
+      "grain": "block",
+      "description": "表单。用来新增和编辑一条数据，通常放在弹窗里。字段可以是输入、多行文本、数字、选择、双列选择、日期、开关，required 表示必填，span 是占几列，选择和双列可用 optionsSource 调远程选项。columns 是一行几列。表单的值不会自己提交：事件里用「填充表单」把行数据写进去，用「校验表单」拿到填好的数据，再连到「请求」的数据入参。",
+      "props": [
+        "title",
+        "description",
+        "columns",
+        "labelWidth",
+        "fields"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "labelWidth": {
+            "type": "integer",
+            "minimum": 48,
+            "maximum": 240
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "textarea",
+                    "number",
+                    "select",
+                    "resizeSelect",
+                    "date",
+                    "switch"
+                  ]
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "placeholder": {
+                  "type": "string"
+                },
+                "defaultValue": {
+                  "type": "string"
+                },
+                "span": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                },
+                "disabled": {
+                  "type": "boolean"
+                },
+                "multiple": {
+                  "type": "boolean"
+                },
+                "picker": {
+                  "type": "string",
+                  "enum": [
+                    "date",
+                    "range",
+                    "month",
+                    "datetime"
+                  ]
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "optionsSource": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "GET",
+                        "POST"
+                      ]
+                    },
+                    "listKey": {
+                      "type": "string"
+                    },
+                    "valueKey": {
+                      "type": "string"
+                    },
+                    "labelKey": {
+                      "type": "string"
+                    },
+                    "descriptionKey": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "type"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "columns",
+          "fields"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "Table",
+      "grain": "block",
+      "description": "画布表格。source 是这张表自己的列表接口，查询、翻页和刷新都请求它，不使用页面公共数据源。列组件与搜索栏相同：输入、选择、双列选择、日期，也可以是文本、链接、标签、按钮、开关。widget 为 group 且带 children 时形成复合表头。选择和双列可用列上的 optionsSource 调远程选项。列可打开表头筛选。formatter 格式化单元格：date、datetime、number、percent，或函数 (value, row, page) => ...。page.state 是页面状态，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是这张表的数据源。mergeFields 只列出允许合并的列，不会因为单元格显示值相同就合并。merge 是合并键，可以是字符串数组，表示行上的锚点字段，相邻行这些字段的值都相同且不为空才合并；也可以是函数 (row, field) => [...]，必须返回数组，相邻行返回的数组相同才合并。",
+      "props": [
+        "title",
+        "description",
+        "columns",
+        "pagination",
+        "showHeader",
+        "rowSelection",
+        "mergeFields",
+        "merge",
+        "showIndex",
+        "showSummary",
+        "height",
+        "hoverColor",
+        "source"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "pagination": {
+            "type": "boolean"
+          },
+          "showHeader": {
+            "default": true,
+            "type": "boolean"
+          },
+          "rowSelection": {
+            "default": "none",
+            "type": "string",
+            "enum": [
+              "none",
+              "checkbox",
+              "radio"
+            ]
+          },
+          "mergeFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "merge": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "showIndex": {
+            "type": "boolean"
+          },
+          "showSummary": {
+            "type": "boolean"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 160,
+            "maximum": 800
+          },
+          "hoverColor": {
+            "type": "string"
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST"
+                ]
+              },
+              "listKey": {
+                "type": "string"
+              },
+              "totalKey": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "columns",
+          "pagination",
+          "showHeader",
+          "rowSelection"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "dataIndex": {
+                "type": "string"
+              },
+              "width": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "minWidth": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "align": {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              },
+              "sortable": {
+                "type": "boolean"
+              },
+              "fixed": {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              "widget": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "input",
+                  "select",
+                  "resizeSelect",
+                  "date",
+                  "link",
+                  "tag",
+                  "button",
+                  "switch",
+                  "group"
+                ]
+              },
+              "placeholder": {
+                "type": "string"
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "optionsSource": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "GET",
+                      "POST"
+                    ]
+                  },
+                  "listKey": {
+                    "type": "string"
+                  },
+                  "valueKey": {
+                    "type": "string"
+                  },
+                  "labelKey": {
+                    "type": "string"
+                  },
+                  "descriptionKey": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              "showOverflow": {
+                "type": "boolean"
+              },
+              "filterable": {
+                "type": "boolean"
+              },
+              "merge": {
+                "type": "boolean"
+              },
+              "formatter": {
+                "type": "string"
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            },
+            "required": [
+              "title",
+              "dataIndex"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "type": "Gantt",
+      "grain": "block",
+      "description": "甘特图。左侧任务表的列与表格相同。任务用 startField、endField 画时间条，progressField 画完成进度，子任务放在 children，任务主键是 id。scale 为 day、week 或 month。showToday 标出今天。",
+      "props": [
+        "title",
+        "description",
+        "columns",
+        "startField",
+        "endField",
+        "progressField",
+        "scale",
+        "tableWidth",
+        "height",
+        "showProgress",
+        "showToday"
+      ],
+      "propsSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "startField": {
+            "default": "start",
+            "type": "string"
+          },
+          "endField": {
+            "default": "end",
+            "type": "string"
+          },
+          "progressField": {
+            "default": "progress",
+            "type": "string"
+          },
+          "scale": {
+            "default": "day",
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ]
+          },
+          "tableWidth": {
+            "type": "integer",
+            "minimum": 160,
+            "maximum": 800
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 240,
+            "maximum": 800
+          },
+          "showProgress": {
+            "default": true,
+            "type": "boolean"
+          },
+          "showToday": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "columns",
+          "startField",
+          "endField",
+          "progressField",
+          "scale",
+          "showProgress",
+          "showToday"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "dataIndex": {
+                "type": "string"
+              },
+              "width": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "minWidth": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "align": {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              },
+              "sortable": {
+                "type": "boolean"
+              },
+              "fixed": {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              "widget": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "input",
+                  "select",
+                  "resizeSelect",
+                  "date",
+                  "link",
+                  "tag",
+                  "button",
+                  "switch",
+                  "group"
+                ]
+              },
+              "placeholder": {
+                "type": "string"
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "optionsSource": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "GET",
+                      "POST"
+                    ]
+                  },
+                  "listKey": {
+                    "type": "string"
+                  },
+                  "valueKey": {
+                    "type": "string"
+                  },
+                  "labelKey": {
+                    "type": "string"
+                  },
+                  "descriptionKey": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              "showOverflow": {
+                "type": "boolean"
+              },
+              "filterable": {
+                "type": "boolean"
+              },
+              "merge": {
+                "type": "boolean"
+              },
+              "formatter": {
+                "type": "string"
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            },
+            "required": [
+              "title",
+              "dataIndex"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ],
+  "actions": [
+    {
+      "name": "reload",
+      "label": "重新加载",
+      "description": "按条件重新请求数据源并写回。成功、失败、无数据从不同出参往下走。空跑时不发请求",
+      "fields": [
+        {
+          "name": "query",
+          "label": "条件",
+          "kind": "string",
+          "optional": true
+        },
+        {
+          "name": "source",
+          "label": "数据源",
+          "kind": "string",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "成功",
+        "失败",
+        "无数据"
+      ]
+    },
+    {
+      "name": "request",
+      "label": "请求",
+      "description": "按地址、方法和请求头调用接口。填了数据源就把返回的列表写回去。成功、失败、无数据分开走",
+      "fields": [
+        {
+          "name": "url",
+          "label": "地址",
+          "kind": "string"
+        },
+        {
+          "name": "method",
+          "label": "方法",
+          "kind": "enum",
+          "options": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        {
+          "name": "headers",
+          "label": "请求头",
+          "kind": "string",
+          "optional": true
+        },
+        {
+          "name": "body",
+          "label": "数据",
+          "kind": "string",
+          "optional": true
+        },
+        {
+          "name": "source",
+          "label": "数据源",
+          "kind": "string",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "成功",
+        "失败",
+        "无数据"
+      ]
+    },
+    {
+      "name": "subflow",
+      "label": "子流程",
+      "description": "调用事件库里的一条流程。参数交给那条流程的触发出参，不填则沿用当前这次交互的数据",
+      "fields": [
+        {
+          "name": "event",
+          "label": "事件",
+          "kind": "string"
+        },
+        {
+          "name": "payload",
+          "label": "参数",
+          "kind": "string",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "成功",
+        "失败"
+      ]
+    },
+    {
+      "name": "setState",
+      "label": "写入状态",
+      "description": "把值写进页面状态。路径用 /user/name 这种形式",
+      "fields": [
+        {
+          "name": "path",
+          "label": "路径",
+          "kind": "string"
+        },
+        {
+          "name": "value",
+          "label": "值",
+          "kind": "string"
+        }
+      ],
+      "outputs": [
+        "result"
+      ]
+    },
+    {
+      "name": "confirm",
+      "label": "确认",
+      "description": "弹出确认。用户取消后，后面的节点不再执行",
+      "fields": [
+        {
+          "name": "title",
+          "label": "标题",
+          "kind": "string"
+        },
+        {
+          "name": "content",
+          "label": "说明",
+          "kind": "string",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "result"
+      ]
+    },
+    {
+      "name": "open",
+      "label": "打开",
+      "description": "打开一个地址或页面",
+      "fields": [
+        {
+          "name": "url",
+          "label": "地址",
+          "kind": "string"
+        }
+      ],
+      "outputs": [
+        "result"
+      ]
+    },
+    {
+      "name": "openDialog",
+      "label": "打开弹窗",
+      "description": "打开页面上配置好的弹窗。弹窗里的表格会在打开后按自己的数据源请求。",
+      "fields": [
+        {
+          "name": "dialog",
+          "label": "弹窗",
+          "kind": "string"
+        }
+      ],
+      "outputs": [
+        "result"
+      ]
+    },
+    {
+      "name": "closeDialog",
+      "label": "关闭弹窗",
+      "description": "关闭指定弹窗。",
+      "fields": [
+        {
+          "name": "dialog",
+          "label": "弹窗",
+          "kind": "string"
+        }
+      ],
+      "outputs": [
+        "result"
+      ]
+    },
+    {
+      "name": "fillForm",
+      "label": "填充表单",
+      "description": "把一条数据写进表单，编辑时连上行数据。数据留空就清空表单，新增前用。表单在弹窗里也可以先填再打开",
+      "fields": [
+        {
+          "name": "form",
+          "label": "表单",
+          "kind": "string"
+        },
+        {
+          "name": "data",
+          "label": "数据",
+          "kind": "string",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "result"
+      ]
+    },
+    {
+      "name": "validateForm",
+      "label": "校验表单",
+      "description": "按必填等规则校验表单。通过时出参是填充时的数据加上表单里的值，连到「请求」的数据入参；没通过走失败",
+      "fields": [
+        {
+          "name": "form",
+          "label": "表单",
+          "kind": "string"
+        }
+      ],
+      "outputs": [
+        "成功",
+        "失败"
+      ]
+    }
+  ],
+  "spec": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "root": {
+        "type": "string",
+        "minLength": 1
+      },
+      "elements": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Stack"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "vertical",
+                        "horizontal"
+                      ]
+                    },
+                    "align": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "center",
+                        "end"
+                      ]
+                    },
+                    "gap": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "direction",
+                    "align",
+                    "gap"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Row"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "align": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "center",
+                        "end"
+                      ]
+                    },
+                    "gap": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "align",
+                    "gap"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Column"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "align": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "center",
+                        "end"
+                      ]
+                    },
+                    "gap": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "align",
+                    "gap"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Grid"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "columns": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 6
+                    },
+                    "gap": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "columns",
+                    "gap"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Card"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Dialog"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 360,
+                      "maximum": 1200
+                    }
+                  },
+                  "required": [
+                    "title"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Tabs"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "default": "line",
+                      "type": "string",
+                      "enum": [
+                        "line",
+                        "card"
+                      ]
+                    },
+                    "size": {
+                      "default": "middle",
+                      "type": "string",
+                      "enum": [
+                        "small",
+                        "middle",
+                        "large"
+                      ]
+                    },
+                    "placement": {
+                      "default": "top",
+                      "type": "string",
+                      "enum": [
+                        "top",
+                        "bottom",
+                        "start",
+                        "end"
+                      ]
+                    },
+                    "centered": {
+                      "default": false,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "size",
+                    "placement",
+                    "centered"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Tab"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Service"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "GET",
+                        "POST"
+                      ]
+                    },
+                    "listKey": {
+                      "type": "string"
+                    },
+                    "totalKey": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Heading"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "description"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Button"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "description",
+                    "action"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "SearchBar"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "layout": {
+                      "type": "string",
+                      "enum": [
+                        "vertical",
+                        "inline"
+                      ]
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "input",
+                              "select",
+                              "resizeSelect",
+                              "date"
+                            ]
+                          },
+                          "placeholder": {
+                            "type": "string"
+                          },
+                          "defaultValue": {
+                            "type": "string"
+                          },
+                          "width": {
+                            "type": "integer",
+                            "minimum": 120,
+                            "maximum": 480
+                          },
+                          "disabled": {
+                            "type": "boolean"
+                          },
+                          "multiple": {
+                            "type": "boolean"
+                          },
+                          "picker": {
+                            "type": "string",
+                            "enum": [
+                              "date",
+                              "range",
+                              "month",
+                              "datetime"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "label"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "optionsSource": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "GET",
+                                  "POST"
+                                ]
+                              },
+                              "listKey": {
+                                "type": "string"
+                              },
+                              "valueKey": {
+                                "type": "string"
+                              },
+                              "labelKey": {
+                                "type": "string"
+                              },
+                              "descriptionKey": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "label",
+                          "type"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "description",
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Form"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "columns": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 3
+                    },
+                    "labelWidth": {
+                      "type": "integer",
+                      "minimum": 48,
+                      "maximum": 240
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "input",
+                              "textarea",
+                              "number",
+                              "select",
+                              "resizeSelect",
+                              "date",
+                              "switch"
+                            ]
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "placeholder": {
+                            "type": "string"
+                          },
+                          "defaultValue": {
+                            "type": "string"
+                          },
+                          "span": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 3
+                          },
+                          "disabled": {
+                            "type": "boolean"
+                          },
+                          "multiple": {
+                            "type": "boolean"
+                          },
+                          "picker": {
+                            "type": "string",
+                            "enum": [
+                              "date",
+                              "range",
+                              "month",
+                              "datetime"
+                            ]
+                          },
+                          "min": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "label"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "optionsSource": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "GET",
+                                  "POST"
+                                ]
+                              },
+                              "listKey": {
+                                "type": "string"
+                              },
+                              "valueKey": {
+                                "type": "string"
+                              },
+                              "labelKey": {
+                                "type": "string"
+                              },
+                              "descriptionKey": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "label",
+                          "type"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "description",
+                    "columns",
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Table"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema0"
+                      }
+                    },
+                    "pagination": {
+                      "type": "boolean"
+                    },
+                    "showHeader": {
+                      "default": true,
+                      "type": "boolean"
+                    },
+                    "rowSelection": {
+                      "default": "none",
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "checkbox",
+                        "radio"
+                      ]
+                    },
+                    "mergeFields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "merge": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "showIndex": {
+                      "type": "boolean"
+                    },
+                    "showSummary": {
+                      "type": "boolean"
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 160,
+                      "maximum": 800
+                    },
+                    "hoverColor": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "GET",
+                            "POST"
+                          ]
+                        },
+                        "listKey": {
+                          "type": "string"
+                        },
+                        "totalKey": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "description",
+                    "columns",
+                    "pagination",
+                    "showHeader",
+                    "rowSelection"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "const": "Gantt"
+                },
+                "props": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema0"
+                      }
+                    },
+                    "startField": {
+                      "default": "start",
+                      "type": "string"
+                    },
+                    "endField": {
+                      "default": "end",
+                      "type": "string"
+                    },
+                    "progressField": {
+                      "default": "progress",
+                      "type": "string"
+                    },
+                    "scale": {
+                      "default": "day",
+                      "type": "string",
+                      "enum": [
+                        "day",
+                        "week",
+                        "month"
+                      ]
+                    },
+                    "tableWidth": {
+                      "type": "integer",
+                      "minimum": 160,
+                      "maximum": 800
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 240,
+                      "maximum": 800
+                    },
+                    "showProgress": {
+                      "default": true,
+                      "type": "boolean"
+                    },
+                    "showToday": {
+                      "default": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "description",
+                    "columns",
+                    "startField",
+                    "endField",
+                    "progressField",
+                    "scale",
+                    "showProgress",
+                    "showToday"
+                  ],
+                  "additionalProperties": false
+                },
+                "children": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "props",
+                "children"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "source": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "GET",
+              "POST"
+            ]
+          },
+          "listKey": {
+            "type": "string"
+          },
+          "totalKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "state": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {}
+      },
+      "events": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "trigger": {
+              "type": "string",
+              "enum": [
+                "click",
+                "cellClick",
+                "cellDblClick",
+                "select",
+                "search",
+                "reset",
+                "change",
+                "load"
+              ]
+            },
+            "nodes": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "trigger",
+                      "action",
+                      "condition"
+                    ]
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "inputs": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "default": "any",
+                          "type": "string",
+                          "enum": [
+                            "any",
+                            "string",
+                            "number",
+                            "boolean"
+                          ]
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "fn": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "outputs": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "default": "any",
+                          "type": "string",
+                          "enum": [
+                            "any",
+                            "string",
+                            "number",
+                            "boolean"
+                          ]
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "fn": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "op": {
+                        "type": "string",
+                        "enum": [
+                          "present",
+                          "blank",
+                          "eq",
+                          "neq"
+                        ]
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "op"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "dry": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "position",
+                  "inputs",
+                  "outputs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "edges": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "target": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sourceHandle": {
+                    "type": "string"
+                  },
+                  "targetHandle": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "source",
+                  "target"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "trigger",
+            "nodes",
+            "edges"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "bindings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "elementId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "trigger": {
+              "type": "string",
+              "enum": [
+                "click",
+                "cellClick",
+                "cellDblClick",
+                "select",
+                "search",
+                "reset",
+                "change",
+                "load"
+              ]
+            },
+            "eventId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "flow": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "trigger": {
+                  "type": "string",
+                  "enum": [
+                    "click",
+                    "cellClick",
+                    "cellDblClick",
+                    "select",
+                    "search",
+                    "reset",
+                    "change",
+                    "load"
+                  ]
+                },
+                "nodes": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "trigger",
+                          "action",
+                          "condition"
+                        ]
+                      },
+                      "action": {
+                        "type": "string"
+                      },
+                      "position": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "inputs": {
+                        "default": [],
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "default": "any",
+                              "type": "string",
+                              "enum": [
+                                "any",
+                                "string",
+                                "number",
+                                "boolean"
+                              ]
+                            },
+                            "value": {
+                              "type": "string"
+                            },
+                            "fn": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "outputs": {
+                        "default": [],
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "default": "any",
+                              "type": "string",
+                              "enum": [
+                                "any",
+                                "string",
+                                "number",
+                                "boolean"
+                              ]
+                            },
+                            "value": {
+                              "type": "string"
+                            },
+                            "fn": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "when": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "op": {
+                            "type": "string",
+                            "enum": [
+                              "present",
+                              "blank",
+                              "eq",
+                              "neq"
+                            ]
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "op"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "dry": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "position",
+                      "inputs",
+                      "outputs"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "edges": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "source": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "target": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "sourceHandle": {
+                        "type": "string"
+                      },
+                      "targetHandle": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "source",
+                      "target"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "trigger",
+                "nodes",
+                "edges"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "elementId",
+            "trigger"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "root",
+      "elements"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "__schema0": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "dataIndex": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "minWidth": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "align": {
+            "type": "string",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ]
+          },
+          "sortable": {
+            "type": "boolean"
+          },
+          "fixed": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "widget": {
+            "type": "string",
+            "enum": [
+              "text",
+              "input",
+              "select",
+              "resizeSelect",
+              "date",
+              "link",
+              "tag",
+              "button",
+              "switch",
+              "group"
+            ]
+          },
+          "placeholder": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "optionsSource": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST"
+                ]
+              },
+              "listKey": {
+                "type": "string"
+              },
+              "valueKey": {
+                "type": "string"
+              },
+              "labelKey": {
+                "type": "string"
+              },
+              "descriptionKey": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          "showOverflow": {
+            "type": "boolean"
+          },
+          "filterable": {
+            "type": "boolean"
+          },
+          "merge": {
+            "type": "boolean"
+          },
+          "formatter": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema0"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "dataIndex"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}
