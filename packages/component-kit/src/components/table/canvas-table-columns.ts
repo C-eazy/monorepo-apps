@@ -36,6 +36,7 @@ export type CanvasColumn = {
     };
   };
   headerStyle?: { textAlign?: "left" | "center" | "right" };
+  tree?: boolean;
   showOverflow: boolean;
   filter?: boolean;
   editor?: (context: {

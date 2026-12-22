@@ -89,9 +89,11 @@ export function TableView({
   onColumnResize,
   onCellClick,
   onCellDblClick,
+  treeField,
 }: {
   props: TableProps;
   records?: Record<string, unknown>[];
+  treeField?: string;
   total?: number;
   loading?: boolean;
   onPageChange?: (page: number, pageSize: number) => void;
@@ -218,8 +220,12 @@ export function TableView({
   const option = useMemo(() => {
     const rowMerge = props.merge;
     const layout = mapColumns(shownColumns, props.rowSelection, props.mergeFields, formatterPage, rowMerge);
+    const columns = treeField
+      ? layout.columns.map((column) => (column.field === treeField ? { ...column, tree: true } : column))
+      : layout.columns;
     return {
-      columns: layout.columns as ColumnsDefine,
+      columns: columns as ColumnsDefine,
+      ...(treeField ? { hierarchyExpandLevel: 99, hierarchyIndent: 20 } : {}),
       frozenColCount: layout.frozenColCount,
       rightFrozenColCount: layout.rightFrozenColCount,
       records: tableRecords,
@@ -269,7 +275,7 @@ export function TableView({
       emptyTip: records.length === 0 ? undefined : { text: "" },
       theme: createCanvasTableTheme(props.hoverColor || "#f5f5f5"),
     };
-  }, [filterPlugin, formatterPage, props, records.length, shownColumns, tableRecords]);
+  }, [filterPlugin, formatterPage, props, records.length, shownColumns, tableRecords, treeField]);
 
   const buttonFields = new Set(
     leafColumns(props.columns)

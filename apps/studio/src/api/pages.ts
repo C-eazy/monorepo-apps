@@ -1,6 +1,7 @@
 import type { Spec } from "@ai-admin/page-schema";
+import { redirectToLogin } from "./auth";
 
-const PAGE_API_BASE = "http://127.0.0.1:4300";
+const PAGE_API_BASE = "/api";
 
 export type PageStatus = "draft" | "published";
 
@@ -61,6 +62,9 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch {
     throw new Error("页面服务没有连上");
+  }
+  if (response.status === 401) {
+    redirectToLogin();
   }
   const body = (await response.json().catch(() => null)) as
     | { success: true; data: T }

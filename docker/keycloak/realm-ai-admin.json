@@ -1,0 +1,81 @@
+{
+  "realm": "ai-admin",
+  "displayName": "AI Admin",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "rememberMe": true,
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 86400,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["zh-CN", "en"],
+  "defaultLocale": "zh-CN",
+  "loginTheme": "ai-admin",
+  "clients": [
+    {
+      "clientId": "studio",
+      "name": "AI Studio",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "studio-dev-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:5174/api/auth/callback"],
+      "webOrigins": ["http://127.0.0.1:5174"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:5174/*",
+        "backchannel.logout.url": "http://host.docker.internal:4300/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true"
+      }
+    },
+    {
+      "clientId": "admin-web",
+      "name": "AI Admin",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "admin-web-dev-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:5173/api/auth/callback"],
+      "webOrigins": ["http://127.0.0.1:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:5173/*",
+        "backchannel.logout.url": "http://host.docker.internal:4600/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true"
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "8d3c0a6e-1f2b-4c5d-9e7f-0a1b2c3d4e5f",
+      "username": "admin",
+      "email": "admin@ai-admin.local",
+      "emailVerified": true,
+      "lastName": "平台",
+      "firstName": "管理员",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "admin123", "temporary": false }]
+    },
+    {
+      "id": "3f6b9d2a-7c41-4e85-b0d3-5a2e8c1f9b47",
+      "username": "demo",
+      "email": "demo@ai-admin.local",
+      "emailVerified": true,
+      "lastName": "演示",
+      "firstName": "用户",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "demo123", "temporary": false }]
+    }
+  ]
+}

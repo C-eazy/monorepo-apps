@@ -11,6 +11,7 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@ai-admin/auth-kit": "workspace:*",
     "@ai-admin/page-schema": "workspace:*",
     "@nestjs/common": "^12.7.3",
     "@nestjs/config": "^12.1.1",

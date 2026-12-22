@@ -13,6 +13,9 @@ storybook-static
 .cache
 coverage
 
+# 已退出会话的作废记录
+.session-revocations.json
+
 # env
 .env
 .env.*

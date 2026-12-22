@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from "@
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { IamService } from "./iam.service";
 import {
+  CheckBatchSchema,
   CheckSchema,
   CreateGrantSchema,
   GrantIdSchema,
@@ -11,6 +12,7 @@ import {
 } from "./iam.schemas";
 
 const checkPipe = new ZodValidationPipe(CheckSchema);
+const checkBatchPipe = new ZodValidationPipe(CheckBatchSchema);
 const upsertSubjectPipe = new ZodValidationPipe(UpsertSubjectSchema);
 const updateStatusPipe = new ZodValidationPipe(UpdateSubjectStatusSchema);
 const createGrantPipe = new ZodValidationPipe(CreateGrantSchema);
@@ -24,6 +26,15 @@ export class IamController {
   @Post("checks")
   check(@Body(checkPipe) body: ReturnType<typeof CheckSchema.parse>) {
     return this.iam.check(body);
+  }
+
+  @Post("checks/batch")
+  async checkBatch(@Body(checkBatchPipe) body: ReturnType<typeof CheckBatchSchema.parse>) {
+    const results = [];
+    for (const item of body.items) {
+      results.push(await this.iam.check({ sub: body.sub, ...item }));
+    }
+    return results;
   }
 
   @Get("subjects")

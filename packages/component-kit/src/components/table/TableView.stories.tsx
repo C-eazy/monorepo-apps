@@ -32,3 +32,37 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const Tree: Story = {
+  render: () => (
+    <TableView
+      treeField="name"
+      props={{
+        title: "菜单",
+        description: "",
+        pagination: false,
+        showHeader: true,
+        rowSelection: "none",
+        columns: [
+          { title: "菜单名称", dataIndex: "name", width: 220 },
+          { title: "类型", dataIndex: "type", widget: "tag", width: 90 },
+          { title: "权限标识", dataIndex: "code", width: 220 },
+        ],
+      }}
+      records={[
+        {
+          name: "计划",
+          type: "目录",
+          children: [
+            {
+              name: "主需求计划",
+              type: "页面",
+              children: [{ name: "导出", type: "按钮", code: "wtb:demand.export" }],
+            },
+          ],
+        },
+        { name: "系统配置", type: "目录" },
+      ]}
+    />
+  ),
+};

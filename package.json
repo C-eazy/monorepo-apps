@@ -6,8 +6,10 @@
     "dev:agent": "pnpm --dir apps/agent-api dev",
     "dev:page": "pnpm --dir apps/page-api dev",
     "dev:permission": "pnpm --dir apps/permission-api dev",
+    "dev:client-permission": "pnpm --dir apps/client-permission-api dev",
     "dev:web": "pnpm --dir apps/admin-web dev",
     "dev:studio": "pnpm --dir apps/studio dev",
-    "dev:storybook": "pnpm --dir packages/component-kit storybook"
+    "dev:storybook": "pnpm --dir packages/component-kit storybook",
+    "dev:admin-api": "pnpm --dir apps/admin-api dev"
   }
 }

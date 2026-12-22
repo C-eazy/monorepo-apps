@@ -1,0 +1,80 @@
+import { AuthFlow, OidcClient, readOidcConfig, SessionRevocation, type Session } from "@ai-admin/auth-kit";
+import { ForbiddenException, Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { resolve } from "node:path";
+
+export type ClientSession = Session & { tenantId: string };
+
+type ApiBody<T> = { success: true; data: T } | { success: false; message?: string };
+
+@Injectable()
+export class AuthService {
+  readonly flow: AuthFlow;
+  private readonly accessApi: string;
+  private readonly defaultTenantId: string;
+
+  constructor(config: ConfigService) {
+    this.accessApi = (config.get<string>("CLIENT_PERMISSION_API_URL") ?? "http://127.0.0.1:4500").replace(/\/$/, "");
+    this.defaultTenantId = config.get<string>("DEFAULT_TENANT_ID") ?? "";
+    const ttl = Number(process.env.SESSION_TTL_SECONDS ?? 28800);
+    this.flow = new AuthFlow(
+      new OidcClient(readOidcConfig(process.env, "ai_admin_client_session")),
+      (session) => this.enter(session),
+      new SessionRevocation(resolve(process.cwd(), process.env.SESSION_REVOKE_FILE ?? ".session-revocations.json"), ttl),
+    );
+  }
+
+  /** 调客户端权限服务，返回原始状态码和响应体。 */
+  async callAccessApi<T>(method: string, path: string, body?: unknown) {
+    const response = await fetch(`${this.accessApi}${path}`, {
+      method,
+      headers: body === undefined ? {} : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: (await response.json().catch(() => null)) as ApiBody<T> | null };
+  }
+
+  async can(sub: string, tenantId: string, code: string) {
+    const { body } = await this.callAccessApi<{ allowed: boolean }>("POST", "/checks", { sub, tenantId, code });
+    return body?.success === true && body.data.allowed;
+  }
+
+  async assertAny(sub: string, tenantId: string, codes: string[], message: string) {
+    for (const code of codes) {
+      if (await this.can(sub, tenantId, code)) {
+        return;
+      }
+    }
+    throw new ForbiddenException(message);
+  }
+
+  async currentAccess(sub: string, tenantId: string) {
+    const query = new URLSearchParams({ sub, tenantId });
+    const { body } = await this.callAccessApi<{ codes: string[] }>("GET", `/me/access?${query}`);
+    return body?.success === true ? body.data.codes : [];
+  }
+
+  /**
+   * 登记成员，并按这个人已分配的角色确定租户。
+   * 同时属于多个租户时，优先进入 DEFAULT_TENANT_ID；没有这个配置就取第一个。
+   */
+  private async enter(session: Session) {
+    const { body } = await this.callAccessApi("PUT", `/subjects/${encodeURIComponent(session.sub)}`, {
+      displayName: session.name,
+      email: session.email,
+    });
+    if (!body?.success) {
+      throw new Error("客户端权限服务没有连上，暂时不能登录");
+    }
+    const tenants = await this.callAccessApi<{ tenantIds: string[] }>(
+      "GET",
+      `/subjects/${encodeURIComponent(session.sub)}/tenants`,
+    );
+    const tenantIds = tenants.body?.success === true ? tenants.body.data.tenantIds : [];
+    if (tenantIds.length === 0) {
+      throw new Error("你还没有加入任何租户");
+    }
+    const tenantId = tenantIds.includes(this.defaultTenantId) ? this.defaultTenantId : tenantIds[0];
+    return { tenantId };
+  }
+}

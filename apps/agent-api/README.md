@@ -1,58 +1,77 @@
 # agent-api
 
-Welcome to your new [Mastra](https://mastra.ai) project! We're excited to see what you build.
+页面生成服务。基于 [Mastra](https://mastra.ai)，`mastra dev` 默认端口 `4111`。
 
-This starter provides you with a general-purpose Mastra agent that can research current information, manage multi-step tasks, work with local files, run approved shell commands, and create recurring schedules.
+`pageDesignerAgent` 根据自然语言需求和组件目录生成页面 Spec。结构或业务校验不通过时最多自动修 3 次。对外提供 `POST /pages/generate`。
 
-## Features
+仓库里还留着 Mastra 模板自带的通用 Agent（本地工作区、记忆、定时任务）。运行时数据存在 PostgreSQL 数据库 `ai_admin_agent` 的 `mastra_runtime` schema。
 
-- A local `workspace/` for files and command execution (created under `src/mastra/public/workspace/` when running `mastra dev`)
-- Approval gates for file changes, deletions, and shell commands
-- Conversation memory, generated thread titles, and task tracking
-- Built-in web search and direct web page fetching
-- Recurring schedules that persist across restarts
-- Local libSQL storage and DuckDB observability, with optional Turso storage
-- A bundled Mastra skill that helps coding agents use current Mastra APIs
+本包的 `AGENTS.md` 是给编码助手用的 Mastra 说明，和页面生成接口无关。
 
-## Get started
+## 启动
 
-Set your `OPENAI_API_KEY` in `.env` or in your environment, then run:
-
-```shell
-pnpm run dev
+```bash
+docker compose up -d
+pnpm dev:agent
 ```
 
-Open [http://localhost:4111](http://localhost:4111) in your browser to access [Mastra Studio](https://mastra.ai/docs/studio/overview).
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm dev` | `mastra dev`，默认 `4111` |
+| `pnpm build` | 打包 |
+| `pnpm start` | 运行打包结果 |
 
-Select **Agent** in Mastra Studio and try one of these prompts:
+需要 Node `>= 22.13.0`。不要升级本包里的 Mastra 版本，除非单独安排。
 
-- `Get the weather forecast for Austin this weekend.`
-- `Create a landing page for a Japanese sakura festival.`
-- `Check the SPCX stock price now, then check it every minute.`
+## 环境变量
 
-The agent asks for approval before it changes files or runs commands. When it creates a schedule, it returns an ID that you can use to pause the schedule.
+`.env.example` 里有模型密钥。本地 `.env` 还需要数据库地址：
 
-## Workspace safety
+| 变量 | 说明 |
+| --- | --- |
+| `SILICONFLOW_CN_API_KEY` | 硅基流动国内节点。页面设计 Agent 使用 `siliconflow-cn/deepseek-ai/DeepSeek-V3.2` |
+| `OPENAI_API_KEY` | 模板通用 Agent 使用 |
+| `DATABASE_URL` | `postgresql://ai_admin:local_dev_password@localhost:5432/ai_admin_agent` |
 
-The local filesystem tools stay inside the `workspace/` directory, which resolves relative to the server's working directory (`src/mastra/public/workspace/` during `mastra dev`). Shell commands start in that directory, but `LocalSandbox` does not provide operating-system isolation by default. Review command approvals carefully, and do not expose this template through an unauthenticated public server.
+## 生成接口
 
-## Storage
+`POST /pages/generate`
 
-The default `file:./mastra.db` database stores agent memory, tasks, and schedules locally. To use Turso, set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in `.env`.
+```json
+{
+  "requirement": "做一个用户查询列表，包含搜索和表格",
+  "requiredComponentTypes": ["SearchBar", "Table"]
+}
+```
 
-Recurring schedules continue to use model tokens until you pause them. Ask the agent to pause a schedule with the ID returned by `start_schedule`.
+- `requirement`：5 到 5000 个字符。
+- `requiredComponentTypes`：可选，生成结果里必须出现的组件类型。
 
-## Making it yours
+成功时：
 
-- Edit `src/mastra/agents/agent.ts` to change the model, instructions, memory, workspace, or approval policy.
-- Edit `src/mastra/tools/` to customize scheduling.
-- Edit `src/mastra/index.ts` to change storage and observability.
-- Add files or reusable skills under `src/mastra/public/workspace/` for the agent to use during `mastra dev`.
+```json
+{
+  "success": true,
+  "message": "页面生成成功",
+  "data": { "schema": { "root": "...", "elements": {} } }
+}
+```
 
-## Learn more
+生成时会调用两个工具：
 
-To learn more about Mastra, visit our [documentation](https://mastra.ai/docs/). If you're new to AI agents, check out our [course](https://mastra.ai/learn) and [YouTube videos](https://youtube.com/@mastra-ai). You can also join our [Discord](https://discord.gg/mastra-ai) community to get help and share your projects.
+- `get-component-catalog`：查组件目录
+- `get-component-detail`：查指定组件的属性和说明
 
-## Deploy to the Mastra platform
+组件目录来自 `@ai-admin/page-schema`。
 
-The [Mastra platform](https://projects.mastra.ai) provides two products for deploying and managing AI applications built with the Mastra framework. Learn more in the [Mastra platform documentation](https://mastra.ai/docs/mastra-platform/overview).
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `src/api/page-routes.ts` | `/pages/generate` |
+| `src/mastra/agents/page-designer-agent.ts` | 页面设计 Agent 和自动修复 |
+| `src/mastra/validators/page-validator.ts` | 业务校验 |
+| `src/mastra/tools/` | 组件目录和详情工具 |
+| `src/mastra/index.ts` | 注册 Agent、存储和路由 |
+
+整体仓库说明见根目录 [`PROJECTS.md`](../../PROJECTS.md)。

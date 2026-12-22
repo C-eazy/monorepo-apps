@@ -1,6 +1,9 @@
 import { SpecSchema, type Spec } from "@ai-admin/page-schema";
+import type { Session } from "@ai-admin/auth-kit";
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, ParseUUIDPipe, Post, Put } from "@nestjs/common";
 import { z } from "zod";
+import { AuthService } from "../auth/auth.service";
+import { CurrentUser } from "../auth/public.decorator";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { PagesService, type SlotValues } from "./pages.service";
 
@@ -76,119 +79,165 @@ function readCreateInput(body: unknown) {
 
 @Controller("pages")
 export class PagesController {
-  constructor(private readonly pages: PagesService) {}
+  constructor(
+    private readonly pages: PagesService,
+    private readonly auth: AuthService,
+  ) {}
 
   @Get()
-  list() {
-    return this.pages.list();
+  async list(@CurrentUser() user: Session) {
+    const rows = await this.pages.list();
+    const allowed = await this.auth.readableIds(
+      user.sub,
+      "page.read",
+      "page",
+      rows.map((row) => row.id),
+    );
+    return rows.filter((row) => allowed.has(row.id));
   }
 
   @Post()
-  create(@Body() body: unknown) {
+  async create(@CurrentUser() user: Session, @Body() body: unknown) {
+    await this.auth.assert(user.sub, "page.write", "没有新建页面的权限");
     const input = readCreateInput(body);
+    if (input.templateId) {
+      await this.auth.assert(user.sub, "template.read", "没有使用这个模板的权限", {
+        resourceType: "template",
+        resourceId: input.templateId,
+      });
+    }
     return this.pages.create(input.spec, input.key, input.templateId, input.slots);
   }
 
   @Get("templates")
-  listTemplates() {
-    return this.pages.listTemplates();
+  async listTemplates(@CurrentUser() user: Session) {
+    const rows = await this.pages.listTemplates();
+    const allowed = await this.auth.readableIds(
+      user.sub,
+      "template.read",
+      "template",
+      rows.map((row) => row.id),
+    );
+    return rows.filter((row) => allowed.has(row.id));
   }
 
   @Post("templates")
-  createTemplate(@Body(templateCreatePipe) body: z.infer<typeof TemplateCreateSchema>) {
+  async createTemplate(@CurrentUser() user: Session, @Body(templateCreatePipe) body: z.infer<typeof TemplateCreateSchema>) {
+    await this.auth.assert(user.sub, "template.write", "没有新建模板的权限");
     return this.pages.createTemplate(body);
   }
 
   @Get("templates/:id/published")
-  getPublishedTemplate(@Param("id", ParseUUIDPipe) id: string) {
+  async getPublishedTemplate(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "template.read", "没有查看这个模板的权限", { resourceType: "template", resourceId: id });
     return this.pages.getPublishedTemplate(id);
   }
 
   @Get("templates/:id")
-  getTemplate(@Param("id", ParseUUIDPipe) id: string) {
+  async getTemplate(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "template.read", "没有查看这个模板的权限", { resourceType: "template", resourceId: id });
     return this.pages.getTemplate(id);
   }
 
   @Put("templates/:id/meta")
-  updateTemplateMeta(
+  async updateTemplateMeta(
+    @CurrentUser() user: Session,
     @Param("id", ParseUUIDPipe) id: string,
     @Body(templateMetaPipe) body: z.infer<typeof TemplateMetaSchema>,
   ) {
+    await this.auth.assert(user.sub, "template.write", "没有编辑这个模板的权限", { resourceType: "template", resourceId: id });
     return this.pages.updateTemplateMeta(id, body);
   }
 
   @Put("templates/:id")
-  updateTemplate(@Param("id", ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async updateTemplate(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string, @Body() body: unknown) {
+    await this.auth.assert(user.sub, "template.write", "没有编辑这个模板的权限", { resourceType: "template", resourceId: id });
     const input = readTemplateUpdate(body);
     return this.pages.updateTemplate(id, input.spec, input.slots);
   }
 
   @Delete("templates/:id")
-  removeTemplate(@Param("id", ParseUUIDPipe) id: string) {
+  async removeTemplate(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "template.write", "没有删除这个模板的权限", { resourceType: "template", resourceId: id });
     return this.pages.removeTemplate(id);
   }
 
   @Post("templates/:id/publish")
-  publishTemplate(@Param("id", ParseUUIDPipe) id: string) {
+  async publishTemplate(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "template.write", "没有发布这个模板的权限", { resourceType: "template", resourceId: id });
     return this.pages.publishTemplate(id);
   }
 
   @Get("templates/:id/versions")
-  templateVersions(@Param("id", ParseUUIDPipe) id: string) {
+  async templateVersions(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "template.read", "没有查看这个模板的权限", { resourceType: "template", resourceId: id });
     return this.pages.templateVersions(id);
   }
 
   @Post("templates/:id/versions/:version/restore")
-  restoreTemplate(
+  async restoreTemplate(
+    @CurrentUser() user: Session,
     @Param("id", ParseUUIDPipe) id: string,
     @Param("version", ParseIntPipe) version: number,
   ) {
+    await this.auth.assert(user.sub, "template.write", "没有恢复这个模板的权限", { resourceType: "template", resourceId: id });
     return this.pages.restoreTemplate(id, version);
   }
 
   @Get("by-key/:key")
-  getByKey(@Param("key", keyPipe) key: string) {
-    return this.pages.getByKey(key);
+  async getByKey(@CurrentUser() user: Session, @Param("key", keyPipe) key: string) {
+    const page = await this.pages.getByKey(key);
+    await this.auth.assert(user.sub, "page.read", "没有查看这个页面的权限", { resourceType: "page", resourceId: page.id });
+    return page;
   }
 
   @Get(":id/versions")
-  versions(@Param("id", ParseUUIDPipe) id: string) {
+  async versions(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "page.read", "没有查看这个页面的权限", { resourceType: "page", resourceId: id });
     return this.pages.versions(id);
   }
 
   @Post(":id/versions/:version/restore")
-  restore(
+  async restore(
+    @CurrentUser() user: Session,
     @Param("id", ParseUUIDPipe) id: string,
     @Param("version", ParseIntPipe) version: number,
   ) {
+    await this.auth.assert(user.sub, "page.write", "没有恢复这个页面的权限", { resourceType: "page", resourceId: id });
     return this.pages.restore(id, version);
   }
 
   @Post(":id/publish")
-  publish(@Param("id", ParseUUIDPipe) id: string) {
+  async publish(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "page.publish", "没有发布这个页面的权限", { resourceType: "page", resourceId: id });
     return this.pages.publish(id);
   }
 
   @Get(":id/published")
-  getPublished(@Param("id", ParseUUIDPipe) id: string) {
+  async getPublished(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "page.read", "没有查看这个页面的权限", { resourceType: "page", resourceId: id });
     return this.pages.getPublished(id);
   }
 
   @Get(":id")
-  get(@Param("id", ParseUUIDPipe) id: string) {
+  async get(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "page.read", "没有查看这个页面的权限", { resourceType: "page", resourceId: id });
     return this.pages.get(id);
   }
 
   @Put(":id")
-  update(
+  async update(
+    @CurrentUser() user: Session,
     @Param("id", ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(SpecSchema)) spec: Spec,
   ) {
+    await this.auth.assert(user.sub, "page.write", "没有编辑这个页面的权限", { resourceType: "page", resourceId: id });
     return this.pages.update(id, spec);
   }
 
   @Delete(":id")
-  remove(@Param("id", ParseUUIDPipe) id: string) {
+  async remove(@CurrentUser() user: Session, @Param("id", ParseUUIDPipe) id: string) {
+    await this.auth.assert(user.sub, "page.delete", "没有删除这个页面的权限", { resourceType: "page", resourceId: id });
     return this.pages.remove(id);
   }
 }
