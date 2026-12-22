@@ -1,7 +1,7 @@
 import type { TableColumn, TableProps } from "@ai-admin/page-schema";
 import { Button } from "../button/Button";
-import { CardView, RowView } from "../layout/LayoutViews";
-import { TableView } from "./TableView";
+import { Card, Row } from "../layout/Layout";
+import { Table } from "./Table";
 
 export type TablePanelAction = {
   label: string;
@@ -45,9 +45,9 @@ export function TablePanel({
     height,
   };
   return (
-    <CardView props={{ title }}>
+    <Card props={{ title }}>
       {actions.length > 0 ? (
-        <RowView props={{ align: "start", gap: 8 }}>
+        <Row props={{ align: "start", gap: 8 }}>
           {actions.map((action) => (
             <Button
               key={action.label}
@@ -57,9 +57,9 @@ export function TablePanel({
               onAction={() => action.onClick()}
             />
           ))}
-        </RowView>
+        </Row>
       ) : null}
-      <TableView
+      <Table
         props={props}
         records={records}
         loading={loading}
@@ -71,6 +71,6 @@ export function TablePanel({
           }
         }}
       />
-    </CardView>
+    </Card>
   );
 }

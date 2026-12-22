@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { BadRequestException, ConflictException, Injectable, NotFoundException, type OnModuleInit } from "@nestjs/common";
 import { SpecSchema, type Spec } from "@ai-admin/page-schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { DatabaseService } from "../database/database.service";
 import { pageTemplateVersions, pageTemplates, pageVersions, pages, type TemplateSlot } from "../database/schema";
 import { blankSpec } from "./blank-spec";
@@ -144,6 +144,20 @@ export class PagesService implements OnModuleInit {
       .from(pages)
       .leftJoin(pageTemplates, eq(pages.templateId, pageTemplates.id))
       .orderBy(desc(pages.createdAt));
+  }
+
+  listPublished() {
+    return this.database.db
+      .select({
+        id: pages.id,
+        key: pages.key,
+        name: pages.name,
+        publishedVersion: pages.publishedVersion,
+        updatedAt: pages.updatedAt,
+      })
+      .from(pages)
+      .where(isNotNull(pages.publishedVersion))
+      .orderBy(desc(pages.updatedAt));
   }
 
   async get(id: string) {

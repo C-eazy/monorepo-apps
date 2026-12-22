@@ -2,8 +2,8 @@ import type { FormField } from "@ai-admin/page-schema";
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "../button/Button";
 import { useFeedback } from "../feedback/feedback";
-import { FormView, type FormViewHandle } from "../form/FormView";
-import { DialogView } from "./DialogView";
+import { Form, type FormHandle } from "../form/Form";
+import { Dialog } from "./Dialog";
 
 function DialogFooter({ onCancel, onSave }: { onCancel: () => void; onSave: () => Promise<void> }) {
   return (
@@ -31,7 +31,7 @@ export function FormDialog({
   onSubmit: (values: Record<string, unknown>) => Promise<unknown>;
   onClose: () => void;
 }) {
-  const form = useRef<FormViewHandle>(null);
+  const form = useRef<FormHandle>(null);
   const [initialData] = useState(initial);
   const feedback = useFeedback();
   const submit = async () => {
@@ -50,15 +50,15 @@ export function FormDialog({
     }
   };
   return (
-    <DialogView
+    <Dialog
       id={`form-${title}`}
       open
       props={{ title, width }}
       onClose={onClose}
       footer={<DialogFooter onCancel={onClose} onSave={submit} />}
     >
-      <FormView ref={form} props={{ title: "", description: "", columns, labelWidth: 96, fields }} initialData={initialData} />
-    </DialogView>
+      <Form ref={form} props={{ title: "", description: "", columns, labelWidth: 96, fields }} initialData={initialData} />
+    </Dialog>
   );
 }
 
@@ -86,7 +86,7 @@ export function PickerDialog({
     }
   };
   return (
-    <DialogView
+    <Dialog
       id={`picker-${title}`}
       open
       props={{ title, width }}
@@ -94,6 +94,6 @@ export function PickerDialog({
       footer={<DialogFooter onCancel={onClose} onSave={submit} />}
     >
       {children}
-    </DialogView>
+    </Dialog>
   );
 }

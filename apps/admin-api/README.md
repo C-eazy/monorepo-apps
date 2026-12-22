@@ -2,11 +2,11 @@
 
 业务管理端网关。NestJS，默认端口 `4600`。
 
-给 `admin-web` 做登录、回调、当前用户和退出。登录后按这个人已分配角色的租户进入。`/access` 先按权限码检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。Keycloak 通知退出后，这里的会话立刻失效。
+给 `admin-web` 做登录、回调、当前用户、菜单和退出。登录后按这个人已分配角色的租户进入。`/menus` 返回当前用户可进入的菜单。`/access` 先按权限码检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。Keycloak 通知退出后，这里的会话立刻失效。
 
 本服务没有自己的业务库。会话 Cookie 由 `@ai-admin/auth-kit` 密封。
 
-响应信封是 `{ success: true, data }` 或 `{ success: false, message }`。
+响应信封是 `{ code, msg, data, requestId, requestTime }`。成功时 `code` 为 `0`，失败时 `code` 与 HTTP 状态码一致。
 
 ## 启动
 
@@ -24,7 +24,7 @@ pnpm dev:admin-api
 | `pnpm start` | 运行编译结果 |
 | `pnpm typecheck` | 类型检查 |
 
-健康检查：`GET /health`。
+健康检查：`GET /health`。会检查 `client-permission-api` 和 Keycloak。不健康时返回 `503`。
 
 `admin-web` 通过 Vite 把 `/api` 代理到本服务，所以开发时浏览器只访问 `5173`。
 
@@ -36,6 +36,7 @@ pnpm dev:admin-api
 | --- | --- |
 | `PORT` | 默认 `4600` |
 | `OIDC_*`、`APP_URL` | Keycloak 客户端 `admin-web`，回调写管理端地址 |
+| `OIDC_INTERNAL_ISSUER` | 容器内部访问 Keycloak。本机开发可留空 |
 | `SESSION_SECRET`、`SESSION_COOKIE` | 会话 Cookie。不要和 Studio 共用同一串密钥 |
 | `CLIENT_PERMISSION_API_URL` | 默认 `http://127.0.0.1:4500` |
 | `DEFAULT_TENANT_ID` | 用户属于多个租户时优先进入的租户 |
@@ -49,11 +50,22 @@ pnpm dev:admin-api
 | --- | --- | --- |
 | GET | `/auth/login` | 跳转 Keycloak |
 | GET | `/auth/callback` | 登录回调，并选定租户 |
-| GET | `/auth/me` | 当前用户、租户和权限码 |
 | POST | `/auth/logout` | 退出 |
 | POST | `/auth/backchannel-logout` | Keycloak 后台退出通知 |
 
 登录成功后，会话里会写入 `tenantId`。用户没有任何租户时拒绝进入。
+
+### 当前用户 `/users`
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/users/profile` | 当前用户、租户和权限码 |
+
+### 菜单 `/menus`
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/menus` | 当前用户在本租户可进入的菜单 |
 
 ### 权限代理 `/access`
 

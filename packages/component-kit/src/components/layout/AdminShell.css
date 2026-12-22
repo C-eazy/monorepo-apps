@@ -1,0 +1,316 @@
+.admin-shell.ant-layout {
+  height: 100%;
+}
+
+.admin-shell > .ant-layout {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.admin-shell-sider.ant-layout-sider {
+  height: 100%;
+  background: #101826 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+.admin-shell-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.admin-shell-brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: #f4f7fb;
+}
+
+.admin-shell-logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #4f8cff, #3b6fe0);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.admin-shell-menu.ant-menu {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: transparent;
+  border-inline-end: 0 !important;
+  padding: 10px 8px 16px;
+}
+
+.admin-shell-menu.ant-menu .ant-menu-item,
+.admin-shell-menu.ant-menu .ant-menu-submenu-title {
+  height: 36px;
+  line-height: 36px;
+  margin: 2px 0;
+  width: 100%;
+  border-radius: 8px;
+  color: #b7c2d0;
+  font-size: 13px;
+}
+
+.admin-shell-menu.ant-menu .ant-menu-item .ant-menu-item-icon,
+.admin-shell-menu.ant-menu .ant-menu-submenu-title .ant-menu-item-icon {
+  min-width: 16px;
+  font-size: 16px;
+}
+
+.admin-shell-menu.ant-menu .ant-menu-item:hover,
+.admin-shell-menu.ant-menu .ant-menu-submenu-title:hover {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.admin-shell-menu.ant-menu .ant-menu-item-selected {
+  color: #fff !important;
+  background: #2f6fed !important;
+  font-weight: 600;
+}
+
+.admin-shell-menu.ant-menu .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: #fff;
+}
+
+.admin-shell-menu.ant-menu .ant-menu-sub {
+  background: transparent !important;
+}
+
+.admin-shell-menu.ant-menu .ant-menu-sub .ant-menu-item {
+  padding-left: 40px !important;
+}
+
+.admin-shell-menu.ant-menu.ant-menu-inline-collapsed {
+  padding-inline: 8px;
+}
+
+.admin-shell-menu.ant-menu.ant-menu-inline-collapsed .ant-menu-item,
+.admin-shell-menu.ant-menu.ant-menu-inline-collapsed .ant-menu-submenu-title {
+  padding-inline: calc(50% - 8px) !important;
+}
+
+.admin-shell-chrome {
+  flex: none;
+  background: #fff;
+  border-bottom: 1px solid #e6ebf2;
+}
+
+.admin-shell-header.ant-layout-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px !important;
+  line-height: normal !important;
+  padding: 0 16px 0 12px !important;
+  background: #fff !important;
+}
+
+.admin-shell-header-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e6ebf2;
+  border-radius: 8px;
+  background: #f7f9fc;
+  color: #5d6b7c;
+  cursor: pointer;
+}
+
+.admin-shell-header-toggle svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.admin-shell-header-toggle:hover {
+  background: #eef3fb;
+  color: #1c2430;
+}
+
+.admin-shell-breadcrumb {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  overflow: hidden;
+  color: #5d6b7c;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.admin-shell-crumb {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.admin-shell-crumb-sep {
+  margin: 0 8px;
+  color: #c3ccd8;
+}
+
+.admin-shell-breadcrumb button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #5d6b7c;
+  font: inherit;
+  cursor: pointer;
+}
+
+.admin-shell-breadcrumb button:hover {
+  color: #2f6fed;
+}
+
+.admin-shell-breadcrumb .is-current {
+  overflow: hidden;
+  color: #1c2430;
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+
+.admin-shell-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 4px;
+  border-radius: 999px;
+  color: #1c2430;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.admin-shell-user:hover {
+  background: #f3f6fb;
+}
+
+.admin-shell-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #e8f0ff;
+  color: #2f6fed;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.admin-shell-username {
+  max-width: 120px;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-shell-user-caret {
+  color: #8b97a8;
+}
+
+.admin-shell-tabs {
+  padding: 0 16px;
+}
+
+.admin-shell-tabs .ant-tabs-nav {
+  margin: 0 !important;
+}
+
+.admin-shell-tabs .ant-tabs-nav::before {
+  border-bottom: 0 !important;
+}
+
+.admin-shell-tabs .ant-tabs-tab {
+  margin: 0 4px 0 0 !important;
+  padding: 8px 10px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: #5d6b7c;
+}
+
+.admin-shell-tabs .ant-tabs-tab:hover {
+  color: #1c2430 !important;
+}
+
+.admin-shell-tabs .ant-tabs-tab-active {
+  background: transparent !important;
+  box-shadow: inset 0 -2px 0 #2f6fed;
+}
+
+.admin-shell-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #2f6fed !important;
+  font-weight: 600;
+}
+
+.admin-shell-tabs .ant-tabs-tab-remove {
+  margin-inline-start: 6px !important;
+  color: #8b97a8 !important;
+}
+
+.admin-shell-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.admin-shell-tab-more {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #8b97a8;
+  cursor: pointer;
+}
+
+.admin-shell-tab-more:hover {
+  background: #eef3fb;
+  color: #2f6fed;
+}
+
+.admin-shell-content.ant-layout-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px 24px !important;
+  background: #e8edf4 !important;
+}
+
+.admin-shell-page {
+  min-height: 100%;
+  animation: admin-shell-page-in 180ms ease;
+}
+
+@keyframes admin-shell-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -25,13 +25,14 @@ pnpm dev:storybook
 
 | 导出 | 作用 |
 | --- | --- |
-| `SchemaPage` | 按 Spec 渲染整页 |
+| `JsonRenderPage` | 用 json-render 按现行 Spec 渲染整页 |
+| `SchemaPage` | `JsonRenderPage` 的原有入口，同样按 Spec 渲染整页 |
 | `PageRuntime` | 事件流、弹窗、表单的运行时 |
-| `FormView` | 按表单规格渲染字段 |
-| `TableView` | 按表格规格渲染 VTable |
-| `SearchBarView` | 搜索栏 |
-| `GanttView` | 甘特图 |
-| `DialogView` | 弹窗 |
+| `Form` | 按表单规格渲染字段 |
+| `Table` | 按表格规格渲染 VTable |
+| `SearchBar` | 搜索栏 |
+| `Gantt` | 甘特图 |
+| `Dialog` | 弹窗 |
 
 表单的值不会自己提交。事件里用「填充表单」写入行数据，用「校验表单」取出填好的数据，再接到「请求」。
 
@@ -41,13 +42,13 @@ pnpm dev:storybook
 
 | 导出 | 作用 |
 | --- | --- |
-| `AdminShell` | 管理端外壳：侧栏、顶栏、退出 |
+| `AdminShell` | 管理端外壳：侧栏、顶栏、页签、退出 |
 | `TablePanel` | 带操作列的表格面板 |
 | `CheckTree` | 勾选树，权限页用来选菜单 |
 | `ComponentKitProvider` | Ant Design 中文和 App 上下文 |
 | `SessionLoading` | 登录检查中的占位 |
 
-字段组件：`InputField`、`TextAreaField`、`NumberField`、`SwitchField`、`SelectField`、`ResizeSelect`、`DateField`。
+字段组件：`Input`、`TextArea`、`Number`、`Switch`、`Select`、`ResizeSelect`、`Date`。
 
 示例数据在 `src/fixtures/product-page.ts`，包括 `sampleProductPage`。`admin-web` 首页用它演示渲染。
 

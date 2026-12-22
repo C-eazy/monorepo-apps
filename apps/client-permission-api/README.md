@@ -4,7 +4,7 @@
 
 管的是「登录业务后台之后能做什么」：按租户维护用户、角色、权限点、菜单、权限包，以及当前用户的菜单和鉴权。本服务自己不提供登录。`admin-web` 不直连它，由 `admin-api` 的 `/access` 代理过来，租户和操作人从登录会话里取。
 
-响应信封是 `{ success: true, data }` 或 `{ success: false, message }`。
+响应信封是 `{ code, msg, data, requestId, requestTime }`。成功时 `code` 为 `0`，失败时 `code` 与 HTTP 状态码一致。
 
 ## 启动
 
@@ -24,7 +24,7 @@ pnpm dev:client-permission
 | `pnpm db:generate` | 根据 schema 生成迁移 |
 | `pnpm db:migrate` | 执行 `drizzle/` 里的迁移 |
 
-健康检查：`GET /health`。
+健康检查：`GET /health`。会检查数据库。不健康时返回 `503`。
 
 ## 环境变量
 
@@ -67,7 +67,8 @@ pnpm dev:client-permission
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/checks` | 检查用户在某租户是否有某权限码 |
-| GET | `/me/access` | 当前用户在某租户的菜单和权限码 |
+| GET | `/users/profile/access` | 当前用户在某租户的菜单和权限码 |
+| GET | `/users/profile/menus` | 当前用户在某租户可进入的菜单 |
 | GET / PUT | `/subjects`、`/subjects/:sub` | 用户 |
 | GET | `/subjects/:sub/tenants` | 用户所属租户 |
 | GET / POST / PUT / DELETE | `/permissions` | 权限点 |

@@ -1,16 +1,16 @@
 import type { FormProps } from "@ai-admin/page-schema";
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
-import { FormView, type FormViewHandle } from "../form/FormView";
+import { Form, type FormHandle } from "../form/Form";
 
 export type FormApi = {
   fill: (id: string, data?: Record<string, unknown>) => void;
   validate: (id: string) => Promise<Record<string, unknown>>;
-  attach: (id: string, handle: FormViewHandle) => () => void;
+  attach: (id: string, handle: FormHandle) => () => void;
 };
 
 function createForms(): FormApi {
   const pending = new Map<string, Record<string, unknown> | undefined>();
-  const mounted = new Map<string, FormViewHandle>();
+  const mounted = new Map<string, FormHandle>();
   return {
     fill(id, data) {
       pending.set(id, data);
@@ -54,12 +54,12 @@ export function useForms() {
 
 export function PageForm({ id, props }: { id: string; props: FormProps }) {
   const forms = useForms();
-  const ref = useRef<FormViewHandle>(null);
+  const ref = useRef<FormHandle>(null);
   useEffect(() => {
     if (!forms || !ref.current) {
       return;
     }
     return forms.attach(id, ref.current);
   }, [forms, id]);
-  return <FormView ref={ref} props={props} />;
+  return <Form ref={ref} props={props} />;
 }

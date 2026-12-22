@@ -20,7 +20,7 @@ export function redirectToLogin() {
 }
 
 export function getCurrentUser() {
-  return request<CurrentUser>("/auth/me");
+  return request<CurrentUser>("/users/profile");
 }
 
 export async function logout() {

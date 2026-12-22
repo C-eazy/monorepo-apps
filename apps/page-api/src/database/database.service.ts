@@ -16,6 +16,10 @@ export class DatabaseService implements OnModuleDestroy {
     this.db = drizzle(this.pool, { schema });
   }
 
+  async ping() {
+    await this.pool.query("select 1");
+  }
+
   async onModuleDestroy() {
     await this.pool.end();
   }

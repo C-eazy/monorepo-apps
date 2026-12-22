@@ -11,6 +11,12 @@
 先在仓库根目录启动本地依赖和页面服务：
 
 ```bash
+pnpm dev
+```
+
+也可以继续分开启动：
+
+```bash
 docker compose up -d
 pnpm dev:page
 pnpm dev:permission
@@ -38,8 +44,6 @@ pnpm dev:studio
 | `/access` | 设计器权限管理（需要 `iam.read`） |
 | `/preview/:id` | 已发布页面预览 |
 | `/draft/:id` | 当前草稿预览（含未保存内容） |
-
-旧的 `#/pages/...` 链接会自动改成普通路径。
 
 ## 编辑器
 

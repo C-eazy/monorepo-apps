@@ -1,8 +1,7 @@
-import type { Session } from "@ai-admin/auth-kit";
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, Post, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { AuthService } from "./auth.service";
-import { CurrentUser, Public } from "./public.decorator";
+import { Public } from "./public.decorator";
 
 @Controller("auth")
 export class AuthController {
@@ -18,16 +17,6 @@ export class AuthController {
   @Get("callback")
   callback(@Req() req: Request, @Res() res: Response) {
     return this.auth.flow.callback(req, res);
-  }
-
-  @Get("me")
-  async me(@CurrentUser() user: Session) {
-    return {
-      sub: user.sub,
-      name: user.name,
-      email: user.email,
-      canManageAccess: await this.auth.can(user.sub, "iam.read").catch(() => false),
-    };
   }
 
   @Public()

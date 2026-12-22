@@ -1,4 +1,4 @@
-import { Button, DialogView, InfoCard, InputField, SelectField } from "@ai-admin/component-kit";
+import { Button, Dialog, InfoCard, Input, Select } from "@ai-admin/component-kit";
 import type { ButtonProps } from "@ai-admin/page-schema";
 import { useEffect, useState } from "react";
 import { getPublishedTemplate, listTemplates, type TemplateRecord, type TemplateSummary } from "../api/templates";
@@ -206,7 +206,7 @@ function DeletePageDialog({
   };
 
   return (
-    <DialogView
+    <Dialog
       id="delete-page"
       props={{ title: "删除页面", width: 420 }}
       open
@@ -224,7 +224,7 @@ function DeletePageDialog({
         {page.publishedVersion != null ? "这个页面已经发布过，删除后访问方会拿不到页面。" : ""}
       </p>
       {error ? <p className="text-xs text-[#cf1322]">{error}</p> : null}
-    </DialogView>
+    </Dialog>
   );
 }
 
@@ -310,7 +310,7 @@ function CreatePageDialog({
   };
 
   return (
-    <DialogView
+    <Dialog
       id="create-page"
       props={{ title: "新建页面", width: drafts.length ? 640 : 480 }}
       open
@@ -322,8 +322,8 @@ function CreatePageDialog({
         </>
       }
     >
-      <InputField name="name" label="名称" value={name} maxLength={255} onChange={setName} />
-      <InputField
+      <Input name="name" label="名称" value={name} maxLength={255} onChange={setName} />
+      <Input
         name="key"
         label="标识"
         placeholder="留空则自动生成"
@@ -331,7 +331,7 @@ function CreatePageDialog({
         maxLength={64}
         onChange={setKey}
       />
-      <SelectField
+      <Select
         name="template"
         label="模板"
         placeholder="空白页"
@@ -358,6 +358,6 @@ function CreatePageDialog({
           : "名称会写成页面标题。选了模板后，页面按该模板的已发布版本生成，之后互不影响。"}
       </p>
       {error ? <p className="text-xs text-[#cf1322]">{error}</p> : null}
-    </DialogView>
+    </Dialog>
   );
 }

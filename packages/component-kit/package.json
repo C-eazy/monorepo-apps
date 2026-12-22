@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -12,20 +13,25 @@
   },
   "dependencies": {
     "@ai-admin/page-schema": "workspace:*",
+    "@json-render/core": "0.24.0",
+    "@json-render/react": "0.24.0",
     "@visactor/react-vtable": "^1.26.9",
     "@visactor/vtable": "^1.26.9",
     "@visactor/vtable-gantt": "1.26.9",
     "@visactor/vtable-plugins": "1.26.9",
     "antd": "^6.1.1",
-    "dayjs": "^1.11.19"
+    "dayjs": "^1.11.19",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@storybook/react-vite": "^10.1.10",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "storybook": "^10.1.10",
+    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.0.0"
   },

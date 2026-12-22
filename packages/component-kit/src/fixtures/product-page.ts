@@ -158,7 +158,6 @@ export const sampleGantt = {
     endField: "end",
     progressField: "progress",
     scale: "day",
-    tableWidth: 520,
     height: 360,
     showProgress: true,
     showToday: true,

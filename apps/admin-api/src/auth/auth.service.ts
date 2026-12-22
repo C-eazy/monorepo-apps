@@ -2,10 +2,22 @@ import { AuthFlow, OidcClient, readOidcConfig, SessionRevocation, type Session }
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { resolve } from "node:path";
+import { isApiOk, type ApiEnvelope } from "../common/api-envelope";
 
 export type ClientSession = Session & { tenantId: string };
 
-type ApiBody<T> = { success: true; data: T } | { success: false; message?: string };
+export type AccessMenu = {
+  id: string;
+  parentId: string | null;
+  type: "directory" | "page" | "button";
+  name: string;
+  icon: string;
+  sort: number;
+  route: string | null;
+  pageId: string | null;
+};
+
+type ApiBody<T> = ApiEnvelope<T>;
 
 @Injectable()
 export class AuthService {
@@ -36,7 +48,7 @@ export class AuthService {
 
   async can(sub: string, tenantId: string, code: string) {
     const { body } = await this.callAccessApi<{ allowed: boolean }>("POST", "/checks", { sub, tenantId, code });
-    return body?.success === true && body.data.allowed;
+    return isApiOk(body) && body.data.allowed;
   }
 
   async assertAny(sub: string, tenantId: string, codes: string[], message: string) {
@@ -50,8 +62,17 @@ export class AuthService {
 
   async currentAccess(sub: string, tenantId: string) {
     const query = new URLSearchParams({ sub, tenantId });
-    const { body } = await this.callAccessApi<{ codes: string[] }>("GET", `/me/access?${query}`);
-    return body?.success === true ? body.data.codes : [];
+    const { body } = await this.callAccessApi<{ codes: string[]; menus: AccessMenu[] }>("GET", `/users/profile/access?${query}`);
+    if (!isApiOk(body)) {
+      return { codes: [] as string[], menus: [] as AccessMenu[] };
+    }
+    return { codes: body.data.codes ?? [], menus: body.data.menus ?? [] };
+  }
+
+  async currentMenus(sub: string, tenantId: string) {
+    const query = new URLSearchParams({ sub, tenantId });
+    const { body } = await this.callAccessApi<AccessMenu[]>("GET", `/users/profile/menus?${query}`);
+    return isApiOk(body) && Array.isArray(body.data) ? body.data : [];
   }
 
   /**
@@ -63,14 +84,14 @@ export class AuthService {
       displayName: session.name,
       email: session.email,
     });
-    if (!body?.success) {
+    if (!isApiOk(body)) {
       throw new Error("客户端权限服务没有连上，暂时不能登录");
     }
     const tenants = await this.callAccessApi<{ tenantIds: string[] }>(
       "GET",
       `/subjects/${encodeURIComponent(session.sub)}/tenants`,
     );
-    const tenantIds = tenants.body?.success === true ? tenants.body.data.tenantIds : [];
+    const tenantIds = isApiOk(tenants.body) ? tenants.body.data.tenantIds : [];
     if (tenantIds.length === 0) {
       throw new Error("你还没有加入任何租户");
     }

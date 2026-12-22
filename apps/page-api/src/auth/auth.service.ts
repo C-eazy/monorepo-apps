@@ -2,8 +2,9 @@ import { AuthFlow, OidcClient, readOidcConfig, SessionRevocation, type Session }
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { resolve } from "node:path";
+import { isApiOk, type ApiEnvelope } from "../common/api-envelope";
 
-type ApiBody<T> = { success: true; data: T } | { success: false; message?: string };
+type ApiBody<T> = ApiEnvelope<T>;
 
 @Injectable()
 export class AuthService {
@@ -36,7 +37,7 @@ export class AuthService {
       action,
       ...(resource ? { resourceType: resource.resourceType, resourceId: resource.resourceId } : {}),
     });
-    return body?.success === true && body.data.allowed;
+    return isApiOk(body) && body.data.allowed;
   }
 
   /** 没有权限时直接拒绝。带上资源 ID 时，只认这个页面或模板上的授权。 */
@@ -58,7 +59,7 @@ export class AuthService {
       sub,
       items: ids.map((resourceId) => ({ action, resourceType, resourceId })),
     });
-    if (body?.success !== true) {
+    if (!isApiOk(body)) {
       return new Set<string>();
     }
     return new Set(ids.filter((_, index) => body.data[index]?.allowed));
@@ -71,7 +72,7 @@ export class AuthService {
       `/subjects/${encodeURIComponent(session.sub)}`,
       { displayName: session.name, email: session.email },
     );
-    if (!body?.success) {
+    if (!isApiOk(body)) {
       throw new Error("编辑器权限服务没有连上，暂时不能登录");
     }
     if (body.data.status !== "active") {

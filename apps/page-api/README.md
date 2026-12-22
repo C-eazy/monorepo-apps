@@ -4,7 +4,7 @@
 
 保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里。页面和模板的读写会向 `permission-api` 核对设计器权限点。`/iam` 先检查当前用户权限，再转发到 `permission-api`。
 
-响应信封是 `{ success: true, data }` 或 `{ success: false, message }`。
+响应信封是 `{ code, msg, data, requestId, requestTime }`。成功时 `code` 为 `0`，失败时 `code` 与 HTTP 状态码一致。
 
 ## 启动
 
@@ -27,7 +27,7 @@ pnpm dev:page
 | `pnpm db:generate` | 根据 schema 生成迁移 |
 | `pnpm db:migrate` | 执行 `drizzle/` 里的迁移 |
 
-健康检查：`GET /health`。
+健康检查：`GET /health`。会检查数据库、`permission-api` 和 Keycloak。不健康时返回 `503`。
 
 ## 环境变量
 
@@ -38,6 +38,7 @@ pnpm dev:page
 | `DATABASE_URL` | `ai_admin_page` |
 | `PORT` | 默认 `4300` |
 | `OIDC_*`、`APP_URL` | Keycloak 客户端 `studio`，回调写 Studio 地址 |
+| `OIDC_INTERNAL_ISSUER` | 容器内部访问 Keycloak。本机开发可留空 |
 | `SESSION_SECRET`、`SESSION_COOKIE` | 会话 Cookie。上线前换成随机串 |
 | `PERMISSION_API_URL` | 默认 `http://127.0.0.1:4400` |
 | `SESSION_REVOKE_FILE` | 已退出会话的作废记录 |
@@ -61,9 +62,14 @@ pnpm dev:page
 | --- | --- | --- |
 | GET | `/auth/login` | 跳转 Keycloak |
 | GET | `/auth/callback` | 登录回调 |
-| GET | `/auth/me` | 当前用户，以及是否能管理授权 |
 | POST | `/auth/logout` | 退出 |
 | POST | `/auth/backchannel-logout` | Keycloak 后台退出通知 |
+
+### 当前用户 `/users`
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/users/profile` | 当前用户，以及是否能管理授权 |
 
 ### 页面 `/pages`
 

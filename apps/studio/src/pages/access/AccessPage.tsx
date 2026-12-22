@@ -2,9 +2,9 @@ import {
   actionColumn,
   FormDialog,
   PickerDialog,
-  SelectField,
+  Select,
   TablePanel,
-  TabsView,
+  Tabs,
   useFeedback,
 } from "@ai-admin/component-kit";
 import type { FormField } from "@ai-admin/page-schema";
@@ -269,7 +269,7 @@ export function AccessPage() {
     <div className="flex h-screen flex-col bg-[#f5f5f5] text-foreground">
       <ManagementHeader title="编辑器权限" current="access" />
       <main className="min-h-0 flex-1 overflow-auto p-4">
-        <TabsView
+        <Tabs
           props={{ type: "line", size: "middle", placement: "top", centered: false }}
           panes={[
             { key: "members", title: "成员", content: members },
@@ -348,7 +348,7 @@ function GrantDialog({
       }}
     >
       <div className="flex flex-col gap-3">
-        <SelectField
+        <Select
           name="sub"
           label="成员"
           required
@@ -359,7 +359,7 @@ function GrantDialog({
             .filter((item) => item.status === "active")
             .map((item) => ({ value: item.sub, label: item.displayName ? `${item.displayName}（${item.sub}）` : item.sub }))}
         />
-        <SelectField
+        <Select
           name="roleKey"
           label="角色"
           required
@@ -367,7 +367,7 @@ function GrantDialog({
           onChange={setRoleKey}
           options={data.roles.map((item) => ({ value: item.key, label: item.name }))}
         />
-        <SelectField
+        <Select
           name="resourceType"
           label="范围"
           required
@@ -381,7 +381,7 @@ function GrantDialog({
           options={resourceTypes}
         />
         {resourceType !== "platform" ? (
-          <SelectField
+          <Select
             name="resourceId"
             label={resourceType === "page" ? "页面" : "模板"}
             required

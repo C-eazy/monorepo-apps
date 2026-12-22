@@ -1,4 +1,4 @@
-import { Button, DialogView } from "@ai-admin/component-kit";
+import { Button, Dialog } from "@ai-admin/component-kit";
 import type { ButtonProps, Spec } from "@ai-admin/page-schema";
 import { useEffect, useState } from "react";
 import {
@@ -64,7 +64,7 @@ export function VersionHistory<T extends { version: number; schema: Spec } = Pag
 
   return (
     <>
-      <DialogView
+      <Dialog
         id={`history-${pageId}`}
         props={{ title: "历史版本", width: 560 }}
         open
@@ -94,9 +94,9 @@ export function VersionHistory<T extends { version: number; schema: Spec } = Pag
             </div>
           ))}
         </div>
-      </DialogView>
+      </Dialog>
       {pendingVersion != null ? (
-        <DialogView
+        <Dialog
           id={`restore-${pageId}-${pendingVersion}`}
           props={{ title: "恢复版本", width: 420 }}
           open
@@ -123,7 +123,7 @@ export function VersionHistory<T extends { version: number; schema: Spec } = Pag
           }
         >
           <p className="text-sm text-[#262626]">恢复到 V{pendingVersion}？当前内容会保留为新的历史版本。</p>
-        </DialogView>
+        </Dialog>
       ) : null}
     </>
   );

@@ -1,26 +1,26 @@
 import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
 import {
   Button,
-  CardView,
-  DialogView,
-  ColumnView,
-  GridView,
-  HeadingView,
-  RowView,
-  SearchBarView,
-  StackView,
-  TabView,
-  TabsView,
+  Card,
+  Dialog,
+  Column,
+  Grid,
+  Heading,
+  Row,
+  SearchBar,
+  Stack,
+  Tab,
+  Tabs,
   PageDataProvider,
   PageForm,
   PageRuntime,
-  GanttView,
+  Gantt,
   reloadScopedTables,
   useEventRunner,
   useSourceRegistry,
   sampleGanttLinks,
   sampleGanttRecords,
-  TableView,
+  Table,
   usePageDataContext,
 } from "@ai-admin/component-kit";
 import { readChildren, type Spec, type SpecElement } from "@ai-admin/page-schema";
@@ -272,7 +272,7 @@ function CanvasNode({
         >
           {element.type === "Tabs" ? (
             <>
-              <TabsView
+              <Tabs
                 props={element.props}
                 panes={childIds.map((childId, childIndex) => {
                   const child = spec.elements[childId];
@@ -333,7 +333,7 @@ function TableLeaf({ id, props }: { id: string; props: Extract<SpecElement, { ty
   return (
     <div>
       {data.error ? <p className="mb-2 text-xs text-[#cf1322]">{data.error}</p> : null}
-      <TableView
+      <Table
         props={props}
         records={data.active || data.filled ? data.records : []}
         total={data.active || data.filled ? data.total : undefined}
@@ -369,23 +369,23 @@ function LayoutBody({
 }) {
   switch (element.type) {
     case "Stack":
-      return <StackView props={element.props}>{children}</StackView>;
+      return <Stack props={element.props}>{children}</Stack>;
     case "Row":
-      return <RowView props={element.props}>{children}</RowView>;
+      return <Row props={element.props}>{children}</Row>;
     case "Column":
-      return <ColumnView props={element.props}>{children}</ColumnView>;
+      return <Column props={element.props}>{children}</Column>;
     case "Grid":
-      return <GridView props={element.props}>{children}</GridView>;
+      return <Grid props={element.props}>{children}</Grid>;
     case "Card":
-      return <CardView props={element.props}>{children}</CardView>;
+      return <Card props={element.props}>{children}</Card>;
     case "Dialog":
       return (
-        <DialogView id={element.id} props={element.props} design>
+        <Dialog id={element.id} props={element.props} design>
           {children}
-        </DialogView>
+        </Dialog>
       );
     case "Tab":
-      return <TabView>{children}</TabView>;
+      return <Tab>{children}</Tab>;
     case "Service":
       return (
         <PageDataProvider id={element.id} source={element.props}>
@@ -409,7 +409,7 @@ function Leaf({ element }: { element: SpecElement }) {
   };
   switch (element.type) {
     case "Heading":
-      return <HeadingView props={element.props} />;
+      return <Heading props={element.props} />;
     case "Button":
       return (
         <Button
@@ -425,7 +425,7 @@ function Leaf({ element }: { element: SpecElement }) {
       return (
         <div>
           {data.error ? <p className="mb-2 text-xs text-[#cf1322]">{data.error}</p> : null}
-          <SearchBarView props={element.props} onSearch={(values) => runSearch("search", values)} onReset={() => runSearch("reset", {})} />
+          <SearchBar props={element.props} onSearch={(values) => runSearch("search", values)} onReset={() => runSearch("reset", {})} />
         </div>
       );
     case "Form":
@@ -438,7 +438,7 @@ function Leaf({ element }: { element: SpecElement }) {
       );
     case "Gantt":
       return (
-        <GanttView
+        <Gantt
           props={element.props}
           records={data.active ? data.records : sampleGanttRecords}
           links={data.active ? [] : sampleGanttLinks}

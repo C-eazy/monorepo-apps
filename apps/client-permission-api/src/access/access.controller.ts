@@ -2,7 +2,6 @@ import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { AccessService } from "./access.service";
 import {
-  AccessQuerySchema,
   BindPackageSchema,
   CheckSchema,
   IdParamSchema,
@@ -39,12 +38,6 @@ export class AccessController {
   @Post("checks")
   check(@Body(checkPipe) body: ReturnType<typeof CheckSchema.parse>) {
     return this.access.check(body);
-  }
-
-  @Get("me/access")
-  currentAccess(@Query("sub") sub?: string, @Query("tenantId") tenantId?: string) {
-    const parsed = new ZodValidationPipe(AccessQuerySchema).transform({ sub, tenantId });
-    return this.access.currentAccess(parsed as ReturnType<typeof AccessQuerySchema.parse>);
   }
 
   @Get("subjects")

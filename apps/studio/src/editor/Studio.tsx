@@ -1,4 +1,4 @@
-import { Button, DialogView, InputField, SelectField } from "@ai-admin/component-kit";
+import { Button, Dialog, Input, Select } from "@ai-admin/component-kit";
 import { type ButtonProps, type ComponentType, type Spec } from "@ai-admin/page-schema";
 import {
   DndContext,
@@ -426,7 +426,7 @@ function TemplateMetaDialog({
   };
 
   return (
-    <DialogView
+    <Dialog
       id="template-meta"
       props={{ title: "模板资料", width: 480 }}
       open
@@ -439,9 +439,9 @@ function TemplateMetaDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <InputField name="name" label="名称" value={title} maxLength={255} onChange={setTitle} />
-        <InputField name="description" label="说明" value={detail} maxLength={2000} onChange={setDetail} />
-        <SelectField
+        <Input name="name" label="名称" value={title} maxLength={255} onChange={setTitle} />
+        <Input name="description" label="说明" value={detail} maxLength={2000} onChange={setDetail} />
+        <Select
           name="category"
           label="分类"
           value={kind}
@@ -454,7 +454,7 @@ function TemplateMetaDialog({
         />
         {error ? <p className="text-xs text-[#cf1322]">{error}</p> : null}
       </div>
-    </DialogView>
+    </Dialog>
   );
 }
 

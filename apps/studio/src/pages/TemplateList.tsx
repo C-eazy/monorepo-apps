@@ -1,4 +1,4 @@
-import { Button, DialogView, InfoCard, InputField, SelectField } from "@ai-admin/component-kit";
+import { Button, Dialog, InfoCard, Input, Select } from "@ai-admin/component-kit";
 import type { ButtonProps } from "@ai-admin/page-schema";
 import { useEffect, useState } from "react";
 import {
@@ -166,7 +166,7 @@ export function TemplateList() {
         />
       ) : null}
       {deleting ? (
-        <DialogView
+        <Dialog
           id="delete-template"
           props={{ title: "删除模板", width: 420 }}
           open
@@ -182,7 +182,7 @@ export function TemplateList() {
             删除「{deleting.name}」？已经套用它的页面会保留，只是不再记录来源。
             {deleting.builtin ? "这是内置模板，服务重启后会重新写入。" : ""}
           </p>
-        </DialogView>
+        </Dialog>
       ) : null}
     </div>
   );
@@ -229,7 +229,7 @@ function CreateTemplateDialog({
   };
 
   return (
-    <DialogView
+    <Dialog
       id="create-template"
       props={{ title: "新建模板", width: 480 }}
       open
@@ -242,8 +242,8 @@ function CreateTemplateDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <InputField name="name" label="名称" value={name} maxLength={255} onChange={setName} />
-        <InputField
+        <Input name="name" label="名称" value={name} maxLength={255} onChange={setName} />
+        <Input
           name="key"
           label="标识"
           placeholder="留空则自动生成"
@@ -251,8 +251,8 @@ function CreateTemplateDialog({
           maxLength={64}
           onChange={setKey}
         />
-        <InputField name="description" label="说明" value={description} maxLength={2000} onChange={setDescription} />
-        <SelectField
+        <Input name="description" label="说明" value={description} maxLength={2000} onChange={setDescription} />
+        <Select
           name="category"
           label="分类"
           value={category}
@@ -265,6 +265,6 @@ function CreateTemplateDialog({
         />
         {error ? <p className="text-xs text-[#cf1322]">{error}</p> : null}
       </div>
-    </DialogView>
+    </Dialog>
   );
 }

@@ -1,4 +1,4 @@
-import { Button, InputField } from "@ai-admin/component-kit";
+import { Button, Input } from "@ai-admin/component-kit";
 import type { ButtonProps, FormProps, SearchBarProps, TableColumn, TableProps } from "@ai-admin/page-schema";
 import type { TemplateRecord } from "../api/templates";
 
@@ -147,7 +147,7 @@ export function TemplateSlotsForm({
             />
           ) : draft.kind === "Form" ? (
             <>
-              <InputField
+              <Input
                 name={`${draft.key}-title`}
                 label="标题"
                 value={draft.title}
@@ -167,14 +167,14 @@ export function TemplateSlotsForm({
             </>
           ) : (
             <>
-              <InputField
+              <Input
                 name={`${draft.key}-title`}
                 label="标题"
                 value={draft.title}
                 maxLength={255}
                 onChange={(title) => update(index, { ...draft, title })}
               />
-              <InputField
+              <Input
                 name={`${draft.key}-url`}
                 label="接口地址"
                 placeholder="http://"
@@ -219,7 +219,7 @@ function RowList({
       {rows.map((row, index) => (
         <div key={index} className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
-            <InputField
+            <Input
               name={`${prefix}-${index}-first`}
               label={firstLabel}
               value={row.first}
@@ -228,7 +228,7 @@ function RowList({
             />
           </div>
           <div className="min-w-0 flex-1">
-            <InputField
+            <Input
               name={`${prefix}-${index}-second`}
               label={secondLabel}
               value={row.second}

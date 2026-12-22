@@ -1,68 +1,93 @@
-import { AdminShell, SchemaPage, sampleProductPage } from "@ai-admin/component-kit";
+import { AdminShell } from "@ai-admin/component-kit";
+import { type ComponentType, type ReactNode } from "react";
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
 import { logout } from "./api/auth";
-import { useCurrentUser } from "./session";
-import { adminMenus, openAdminRoute, useAdminRoute } from "./navigation";
+import { findAccessMenu, menuPath, pageMenus, routeKey, shellMenus } from "./navigation";
+import { HomePage } from "./pages/HomePage";
 import { MenuPage } from "./pages/MenuPage";
 import { PackagePage } from "./pages/PackagePage";
 import { PermissionPage } from "./pages/PermissionPage";
+import { PublishedPage } from "./pages/PublishedPage";
 import { RolePage } from "./pages/RolePage";
 import { UserPage } from "./pages/UserPage";
+import { useCurrentMenus, useCurrentUser } from "./session";
 
-const routeCodes: Record<string, string> = {
-  menus: "access.menu.read",
-  permissions: "access.permission.read",
-  packages: "access.package.read",
-  roles: "access.role.read",
-  users: "access.user.read",
+const builtinPages: Record<string, { code: string; Page: ComponentType }> = {
+  menus: { code: "access.menu.read", Page: MenuPage },
+  permissions: { code: "access.permission.read", Page: PermissionPage },
+  packages: { code: "access.package.read", Page: PackagePage },
+  roles: { code: "access.role.read", Page: RolePage },
+  users: { code: "access.user.read", Page: UserPage },
 };
 
-function CurrentPage({ route, codes }: { route: ReturnType<typeof useAdminRoute>; codes: string[] }) {
-  const needed = routeCodes[route];
-  if (needed && !codes.includes(needed)) {
-    return <div style={{ background: "#fff", padding: 24, borderRadius: 8 }}>没有打开这个页面的权限</div>;
-  }
-  switch (route) {
-    case "menus":
-      return <MenuPage />;
-    case "permissions":
-      return <PermissionPage />;
-    case "packages":
-      return <PackagePage />;
-    case "roles":
-      return <RolePage />;
-    case "users":
-      return <UserPage />;
-    default:
-      return (
-        <div style={{ background: "#fff", padding: 24, borderRadius: 8 }}>
-          <SchemaPage spec={sampleProductPage} />
-        </div>
-      );
-  }
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-2xl bg-white px-8 py-7 shadow-[0_10px_30px_rgba(21,32,51,0.06)] text-admin-muted">{children}</div>
+  );
 }
 
-function App() {
-  const route = useAdminRoute();
+function Denied() {
+  return <Notice>没有打开这个页面的权限</Notice>;
+}
+
+function MenuRoutePage({ route }: { route: string }) {
   const user = useCurrentUser();
-  const menus = adminMenus
-    .map((item) =>
-      item.children
-        ? { ...item, children: item.children.filter((child) => user.codes.includes(routeCodes[child.key] ?? "")) }
-        : item,
-    )
-    .filter((item) => !item.children || item.children.length > 0);
+  const menus = useCurrentMenus();
+  const menu = findAccessMenu(menus, route);
+  if (!menu) {
+    return <Denied />;
+  }
+  const builtin = builtinPages[route];
+  if (builtin) {
+    if (!user.codes.includes(builtin.code)) {
+      return <Denied />;
+    }
+    return <builtin.Page />;
+  }
+  if (!menu.pageId) {
+    return <Notice>这个菜单还没有绑定已发布页面</Notice>;
+  }
+  return <PublishedPage pageId={menu.pageId} />;
+}
+
+function AdminLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const user = useCurrentUser();
+  const menus = shellMenus(useCurrentMenus());
   return (
     <AdminShell
       title="AI Admin"
       menus={menus}
       homeKey="home"
-      activeKey={route}
+      activeKey={routeKey(location.pathname)}
       user={user.name}
       onLogout={() => void logout()}
-      onNavigate={openAdminRoute}
+      onNavigate={(key) => {
+        if (!key.startsWith("dir:")) {
+          navigate(`/${key}`);
+        }
+      }}
     >
-      <CurrentPage key={route} route={route} codes={user.codes} />
+      <Outlet />
     </AdminShell>
+  );
+}
+
+function App() {
+  const routes = pageMenus(useCurrentMenus());
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to="/home" replace />} />
+      <Route element={<AdminLayout />}>
+        <Route path="home" element={<HomePage />} />
+        {routes.map((menu) => {
+          const route = menuPath(menu.route);
+          return <Route key={menu.id} path={route} element={<MenuRoutePage route={route} />} />;
+        })}
+        <Route path="*" element={<Denied />} />
+      </Route>
+    </Routes>
   );
 }
 

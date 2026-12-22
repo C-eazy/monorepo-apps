@@ -4,6 +4,8 @@ import { seal, unseal } from "./seal";
 export type OidcConfig = {
   /** 例如 http://127.0.0.1:8080/realms/ai-admin */
   issuer: string;
+  /** 服务端访问 Keycloak 的地址。容器里通常是 http://keycloak:8080/realms/ai-admin */
+  internalIssuer: string;
   clientId: string;
   clientSecret: string;
   /** Keycloak 登录后回到的地址，要和客户端里登记的完全一致 */
@@ -97,6 +99,7 @@ export function readOidcConfig(env: NodeJS.ProcessEnv, sessionCookie: string): O
   };
   return {
     issuer: required("OIDC_ISSUER").replace(/\/$/, ""),
+    internalIssuer: (env.OIDC_INTERNAL_ISSUER?.trim() || required("OIDC_ISSUER")).replace(/\/$/, ""),
     clientId: required("OIDC_CLIENT_ID"),
     clientSecret: required("OIDC_CLIENT_SECRET"),
     redirectUri: required("OIDC_REDIRECT_URI"),
@@ -125,6 +128,26 @@ function randomToken() {
   return randomBytes(32).toString("base64url");
 }
 
+function rewriteOrigin(url: string, origin: string) {
+  const parsed = new URL(url);
+  const target = new URL(origin);
+  parsed.protocol = target.protocol;
+  parsed.host = target.host;
+  return parsed.toString();
+}
+
+/** 浏览器跳转走对外地址，换令和取公钥走服务端能访问的地址。 */
+function rewriteDiscovery(metadata: Discovery, config: OidcConfig): Discovery {
+  const publicOrigin = new URL(config.issuer).origin;
+  const internalOrigin = new URL(config.internalIssuer).origin;
+  return {
+    authorization_endpoint: rewriteOrigin(metadata.authorization_endpoint, publicOrigin),
+    end_session_endpoint: rewriteOrigin(metadata.end_session_endpoint, publicOrigin),
+    token_endpoint: rewriteOrigin(metadata.token_endpoint, internalOrigin),
+    jwks_uri: rewriteOrigin(metadata.jwks_uri, internalOrigin),
+  };
+}
+
 function decodePart<T>(part: string): T {
   return JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as T;
 }
@@ -140,13 +163,14 @@ export class OidcClient {
   }
 
   private metadata() {
-    this.discovery ??= fetch(`${this.config.issuer}/.well-known/openid-configuration`)
+    this.discovery ??= fetch(`${this.config.internalIssuer}/.well-known/openid-configuration`)
       .then((response) => {
         if (!response.ok) {
           throw new Error(`读取 OIDC 配置失败：${response.status}`);
         }
         return response.json() as Promise<Discovery>;
       })
+      .then((metadata) => rewriteDiscovery(metadata, this.config))
       .catch((error: unknown) => {
         this.discovery = undefined;
         throw error;

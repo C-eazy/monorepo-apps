@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, Post, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { AuthService, type ClientSession } from "./auth.service";
-import { CurrentUser, Public } from "./public.decorator";
+import { AuthService } from "./auth.service";
+import { Public } from "./public.decorator";
 
 @Controller("auth")
 export class AuthController {
@@ -17,17 +17,6 @@ export class AuthController {
   @Get("callback")
   callback(@Req() req: Request, @Res() res: Response) {
     return this.auth.flow.callback(req, res);
-  }
-
-  @Get("me")
-  async me(@CurrentUser() user: ClientSession) {
-    return {
-      sub: user.sub,
-      name: user.name,
-      email: user.email,
-      tenantId: user.tenantId,
-      codes: await this.auth.currentAccess(user.sub, user.tenantId),
-    };
   }
 
   @Public()

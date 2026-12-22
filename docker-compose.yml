@@ -24,6 +24,12 @@ services:
       timeout: 5s
       retries: 10
 
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.4
     container_name: ai-admin-keycloak
@@ -53,5 +59,286 @@ services:
       postgres:
         condition: service_healthy
 
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: ai-admin-uptime-kuma
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - uptime_kuma_data:/app/data
+    depends_on:
+      - grafana
+      - dozzle
+
+  dozzle:
+    image: amir20/dozzle:v8.12.13
+    container_name: ai-admin-dozzle
+    restart: unless-stopped
+    ports:
+      - "9999:8080"
+    environment:
+      DOZZLE_LEVEL: info
+      DOZZLE_ENABLE_ACTIONS: "false"
+      DOZZLE_NO_ANALYTICS: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  loki:
+    image: grafana/loki:3.4.2
+    container_name: ai-admin-loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "3100:3100"
+    volumes:
+      - loki_data:/loki
+
+  alloy:
+    image: grafana/alloy:v1.8.3
+    container_name: ai-admin-alloy
+    restart: unless-stopped
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+    volumes:
+      - ./docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ./logs:/var/log/apps:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    container_name: ai-admin-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_DEFAULT_THEME: dark
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - loki
+
+  permission-api:
+    profiles: ["apps"]
+    image: node:22-alpine
+    container_name: ai-admin-permission-api
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "dist/main.js"]
+    volumes:
+      - deploy_permission_api:/app
+    env_file:
+      - apps/permission-api/.env
+    environment:
+      PORT: 4400
+      DATABASE_URL: postgresql://ai_admin:local_dev_password@postgres:5432/ai_admin_iam
+    ports:
+      - "4400:4400"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:4400/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  page-api:
+    profiles: ["apps"]
+    image: node:22-alpine
+    container_name: ai-admin-page-api
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "dist/main.js"]
+    volumes:
+      - deploy_page_api:/app
+    env_file:
+      - apps/page-api/.env
+    environment:
+      PORT: 4300
+      DATABASE_URL: postgresql://ai_admin:local_dev_password@postgres:5432/ai_admin_page
+      PERMISSION_API_URL: http://permission-api:4400
+      OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/ai-admin
+    ports:
+      - "4300:4300"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      permission-api:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:4300/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  client-permission-api:
+    profiles: ["apps"]
+    image: node:22-alpine
+    container_name: ai-admin-client-permission-api
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "dist/main.js"]
+    volumes:
+      - deploy_client_permission_api:/app
+    env_file:
+      - apps/client-permission-api/.env
+    environment:
+      PORT: 4500
+      DATABASE_URL: postgresql://ai_admin:local_dev_password@postgres:5432/ai_admin_access
+    ports:
+      - "4500:4500"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:4500/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  admin-api:
+    profiles: ["apps"]
+    image: node:22-alpine
+    container_name: ai-admin-admin-api
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "dist/main.js"]
+    volumes:
+      - deploy_admin_api:/app
+    env_file:
+      - apps/admin-api/.env
+    environment:
+      PORT: 4600
+      CLIENT_PERMISSION_API_URL: http://client-permission-api:4500
+      OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/ai-admin
+    ports:
+      - "4600:4600"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      client-permission-api:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:4600/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  studio:
+    profiles: ["apps"]
+    image: nginx:1.27-alpine
+    container_name: ai-admin-studio
+    restart: unless-stopped
+    volumes:
+      - deploy_studio:/usr/share/nginx/html:ro
+      - ./docker/web/studio.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "5174:80"
+    depends_on:
+      page-api:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  admin-web:
+    profiles: ["apps"]
+    image: nginx:1.27-alpine
+    container_name: ai-admin-admin-web
+    restart: unless-stopped
+    volumes:
+      - deploy_admin_web:/usr/share/nginx/html:ro
+      - ./docker/web/admin-web.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "5173:80"
+    depends_on:
+      admin-api:
+        condition: service_healthy
+      page-api:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
   postgres_data:
+  uptime_kuma_data:
+  loki_data:
+  alloy_data:
+  grafana_data:
+  deploy_permission_api:
+    name: ai-admin-deploy-permission-api
+  deploy_page_api:
+    name: ai-admin-deploy-page-api
+  deploy_client_permission_api:
+    name: ai-admin-deploy-client-permission-api
+  deploy_admin_api:
+    name: ai-admin-deploy-admin-api
+  deploy_studio:
+    name: ai-admin-deploy-studio
+  deploy_admin_web:
+    name: ai-admin-deploy-admin-web

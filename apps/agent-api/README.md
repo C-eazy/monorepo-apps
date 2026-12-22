@@ -32,6 +32,7 @@ pnpm dev:agent
 | `SILICONFLOW_CN_API_KEY` | 硅基流动国内节点。页面设计 Agent 使用 `siliconflow-cn/deepseek-ai/DeepSeek-V3.2` |
 | `OPENAI_API_KEY` | 模板通用 Agent 使用 |
 | `DATABASE_URL` | `postgresql://ai_admin:local_dev_password@localhost:5432/ai_admin_agent` |
+| `MASTRA_AUTO_DETECT_URL` | 设为 `true`。Studio 用浏览器当前地址访问 API，`127.0.0.1:4111` 和 `localhost:4111` 都能打开 |
 
 ## 生成接口
 

@@ -53,19 +53,8 @@ export function parseStudioPath(path: string): StudioRoute {
   return { kind: "pages" };
 }
 
-// 旧的 #/pages/... 链接转成普通路径，书签和已分享的地址继续可用。
-function migrateHashUrl() {
-  const hash = window.location.hash;
-  if (hash.startsWith("#/")) {
-    window.history.replaceState(null, "", toUrl(hash.slice(1)));
-  }
-}
-
 export function useStudioRoute() {
-  const [route, setRoute] = useState<StudioRoute>(() => {
-    migrateHashUrl();
-    return parseStudioPath(currentPath());
-  });
+  const [route, setRoute] = useState<StudioRoute>(() => parseStudioPath(currentPath()));
   useEffect(() => {
     const sync = () => setRoute(parseStudioPath(currentPath()));
     window.addEventListener("popstate", sync);

@@ -27,6 +27,7 @@
 | 变量 | 说明 |
 | --- | --- |
 | `OIDC_ISSUER` | 例如 `http://127.0.0.1:8080/realms/ai-admin` |
+| `OIDC_INTERNAL_ISSUER` | 服务端访问 Keycloak 的地址。容器里用 `http://keycloak:8080/realms/ai-admin`。不填则和 `OIDC_ISSUER` 相同 |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Keycloak 客户端 |
 | `OIDC_REDIRECT_URI` | 必须和客户端里登记的回调完全一致 |
 | `APP_URL` | 登录和退出后回到的前端地址 |

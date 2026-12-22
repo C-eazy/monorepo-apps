@@ -1,11 +1,11 @@
-import { SearchBarView, StackView, useFeedback } from "@ai-admin/component-kit";
+import { SearchBar, Stack, useFeedback } from "@ai-admin/component-kit";
 import type { SearchField } from "@ai-admin/page-schema";
 import { useState, type ReactNode } from "react";
 
 export { actionColumn, FormDialog, PickerDialog, TablePanel } from "@ai-admin/component-kit";
 
 export function PageStack({ children }: { children: ReactNode }) {
-  return <StackView props={{ direction: "vertical", align: "start", gap: 12 }}>{children}</StackView>;
+  return <Stack props={{ direction: "vertical", align: "start", gap: 12 }}>{children}</Stack>;
 }
 
 export function SearchPanel({
@@ -16,8 +16,8 @@ export function SearchPanel({
   onSearch: (values: Record<string, unknown>) => void;
 }) {
   return (
-    <div style={{ background: "#fff", padding: "4px 16px 16px", borderRadius: 8 }}>
-      <SearchBarView props={{ title: "", description: "", layout: "inline", fields }} onSearch={onSearch} />
+    <div className="rounded-lg bg-white px-4 pt-1 pb-4">
+      <SearchBar props={{ title: "", description: "", layout: "inline", fields }} onSearch={onSearch} />
     </div>
   );
 }

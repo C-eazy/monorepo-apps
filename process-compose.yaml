@@ -1,0 +1,198 @@
+version: "0.5"
+
+log_location: ./logs/process-compose.log
+log_level: info
+
+environment:
+  - FORCE_COLOR=1
+
+processes:
+  permission-api:
+    namespace: studio
+    description: 设计器权限服务
+    command: pnpm --dir apps/permission-api dev
+    log_location: ./logs/permission-api.log
+    availability:
+      restart: on_failure
+      backoff_seconds: 2
+      max_restarts: 5
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /health/live
+        port: 4400
+      initial_delay_seconds: 3
+      period_seconds: 2
+      timeout_seconds: 2
+      failure_threshold: 40
+    shutdown:
+      timeout_seconds: 10
+
+  page-api:
+    namespace: studio
+    description: 页面服务
+    command: pnpm --dir apps/page-api dev
+    log_location: ./logs/page-api.log
+    depends_on:
+      permission-api:
+        condition: process_healthy
+    availability:
+      restart: on_failure
+      backoff_seconds: 2
+      max_restarts: 5
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /health/live
+        port: 4300
+      initial_delay_seconds: 3
+      period_seconds: 2
+      timeout_seconds: 3
+      failure_threshold: 40
+    shutdown:
+      timeout_seconds: 10
+
+  studio:
+    namespace: studio
+    description: 页面设计器
+    command: pnpm --dir apps/studio dev
+    log_location: ./logs/studio.log
+    depends_on:
+      page-api:
+        condition: process_healthy
+    availability:
+      restart: on_failure
+      backoff_seconds: 2
+      max_restarts: 5
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /
+        port: 5174
+      initial_delay_seconds: 2
+      period_seconds: 2
+      timeout_seconds: 2
+      failure_threshold: 30
+    shutdown:
+      timeout_seconds: 8
+
+  agent-api:
+    namespace: agent
+    description: 页面生成服务
+    command: pnpm --dir apps/agent-api dev
+    environment:
+      - MASTRA_AUTO_DETECT_URL=true
+    log_location: ./logs/agent-api.log
+    availability:
+      restart: on_failure
+      backoff_seconds: 2
+      max_restarts: 5
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /
+        port: 4111
+      initial_delay_seconds: 5
+      period_seconds: 3
+      timeout_seconds: 3
+      failure_threshold: 40
+    shutdown:
+      timeout_seconds: 10
+
+  client-permission-api:
+    namespace: admin
+    description: 业务后台权限服务
+    command: pnpm --dir apps/client-permission-api dev
+    log_location: ./logs/client-permission-api.log
+    availability:
+      restart: on_failure
+      backoff_seconds: 2
+      max_restarts: 5
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /health/live
+        port: 4500
+      initial_delay_seconds: 3
+      period_seconds: 2
+      timeout_seconds: 2
+      failure_threshold: 40
+    shutdown:
+      timeout_seconds: 10
+
+  admin-api:
+    namespace: admin
+    description: 管理端网关
+    command: pnpm --dir apps/admin-api dev
+    log_location: ./logs/admin-api.log
+    depends_on:
+      client-permission-api:
+        condition: process_healthy
+    availability:
+      restart: on_failure
+      backoff_seconds: 2
+      max_restarts: 5
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /health/live
+        port: 4600
+      initial_delay_seconds: 3
+      period_seconds: 2
+      timeout_seconds: 3
+      failure_threshold: 40
+    shutdown:
+      timeout_seconds: 10
+
+  admin-web:
+    namespace: admin
+    description: 业务管理端
+    command: pnpm --dir apps/admin-web dev
+    log_location: ./logs/admin-web.log
+    depends_on:
+      admin-api:
+        condition: process_healthy
+    availability:
+      restart: on_failure
+      backoff_seconds: 2
+      max_restarts: 5
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /
+        port: 5173
+      initial_delay_seconds: 2
+      period_seconds: 2
+      timeout_seconds: 2
+      failure_threshold: 30
+    shutdown:
+      timeout_seconds: 8
+
+  storybook:
+    namespace: tools
+    description: 组件库文档
+    command: pnpm --dir packages/component-kit storybook
+    log_location: ./logs/storybook.log
+    availability:
+      restart: on_failure
+      backoff_seconds: 2
+      max_restarts: 5
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /
+        port: 6006
+      initial_delay_seconds: 5
+      period_seconds: 3
+      timeout_seconds: 3
+      failure_threshold: 40
+    shutdown:
+      timeout_seconds: 8

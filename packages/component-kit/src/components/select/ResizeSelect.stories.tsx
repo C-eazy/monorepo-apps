@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Form } from "antd";
 import { fn } from "storybook/test";
-import { ResizeSelectField } from "./ResizeSelect";
+import { ResizeSelect } from "./ResizeSelect";
 
 const options = [
   { value: "keyboard", label: "链宇键盘", description: "办公外设" },
@@ -19,7 +19,7 @@ const meta = {
   },
   render: (args) => (
     <Form onValuesChange={(_, values) => args.onChange(values)}>
-      <ResizeSelectField name={args.name} label={args.label} options={args.options} />
+      <ResizeSelect name={args.name} label={args.label} options={args.options} />
     </Form>
   ),
 } satisfies Meta<{

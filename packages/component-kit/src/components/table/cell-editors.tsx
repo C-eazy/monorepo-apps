@@ -3,7 +3,7 @@ import { DatePicker, Input, Select, Typography } from "antd";
 import dayjs from "dayjs";
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactNode } from "react";
-import { ResizeSelect } from "../select/ResizeSelect";
+import { ResizeSelectControl } from "../select/ResizeSelect";
 import type { CellEditorKind } from "./cell-widgets";
 
 const editorStyleId = "cell-widget-editor-style";
@@ -106,7 +106,7 @@ const editorViews: Record<CellEditorKind, (props: EditorViewProps) => ReactNode>
     />
   ),
   resizeSelect: ({ value, options, placeholder, commit }) => (
-    <ResizeSelect
+    <ResizeSelectControl
       defaultOpen
       borderless
       options={options}

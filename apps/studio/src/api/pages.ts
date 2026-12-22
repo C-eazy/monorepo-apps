@@ -67,11 +67,10 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     redirectToLogin();
   }
   const body = (await response.json().catch(() => null)) as
-    | { success: true; data: T }
-    | { success: false; message?: unknown }
+    | { code: number; msg?: unknown; data: T }
     | null;
-  if (!body || body.success !== true) {
-    const message = body && typeof body.message === "string" ? body.message : "页面服务请求失败";
+  if (!body || body.code !== 0) {
+    const message = body && typeof body.msg === "string" ? body.msg : "页面服务请求失败";
     throw new Error(message);
   }
   return body.data;

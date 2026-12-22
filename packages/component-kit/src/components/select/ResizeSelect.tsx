@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { requiredRules } from "../form/field-rules";
 import { useRemoteOptions } from "./remote-options";
 
-export function ResizeSelect({
+export function ResizeSelectControl({
   value,
   onChange,
   options = [],
@@ -363,7 +363,7 @@ function ResizeGrip() {
   );
 }
 
-export function ResizeSelectField({
+export function ResizeSelect({
   name,
   label,
   options = [],
@@ -393,7 +393,7 @@ export function ResizeSelectField({
       style={{ marginBottom: 0 }}
       help={remote.error || undefined}
     >
-      <ResizeSelect
+      <ResizeSelectControl
         options={remote.options}
         loading={remote.loading}
         multiple={multiple}

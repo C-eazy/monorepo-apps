@@ -2,7 +2,7 @@
 
 `ai-admin-agent-studio` 是一个 pnpm 单体仓库，用来搭建「用 AI 生成管理后台页面，再在运行时渲染出来」的整条链路。页面长什么样由一份共享的页面规格（Spec）描述；设计器负责编辑和发布，管理端负责按规格渲染，权限拆成「谁能进设计器」和「业务后台里谁能看哪些菜单」。
 
-本地依赖由根目录 `docker-compose.yml` 提供：PostgreSQL（`5432`）和 Keycloak（`8080`）。
+本地依赖由根目录 `docker-compose.yml` 提供：PostgreSQL（`5432`）和 Keycloak（`8080`）。同一份 Compose 还会拉起健康看板和日志面板。启动步骤和常用地址见根目录 [`README.md`](./README.md)。
 
 ## 怎么串起来
 
@@ -14,16 +14,24 @@ agent-api ── 生成 Spec ──────┘
                     读写页面 / 模板（PostgreSQL）
 
 admin-web (5173) ── /api ──► admin-api (4600) ──► client-permission-api (4500)
+                 ── /page-api ──► page-api (4300)
                               │
                     登录走 Keycloak（auth-kit）
 
-两边都用 component-kit 把 page-schema 里的 Spec 画成页面。
+两边都用 component-kit 的 json-render 组件，把 page-schema 里的 Spec 画成页面。
 ```
 
 根目录常用命令：
 
 | 命令 | 启动 |
 | --- | --- |
+| `pnpm dev` | 开发控制台：基础设施 + 设计器链路 + 管理端链路 + Agent |
+| `pnpm dev:all` | 上面这些，再加上 Storybook |
+| `pnpm dev:headless` | 与 `pnpm dev` 相同，但不打开终端面板 |
+| `pnpm ops:up` | 只启动 Docker 基础设施和监控 |
+| `pnpm ops:apps` | 把应用编译后放进 Docker，做本地部署 |
+| `pnpm ops:down` | 停掉 Compose 里的应用和基础设施 |
+| `pnpm ops:kuma` | 给 Uptime Kuma 写入默认监控项 |
 | `pnpm dev:studio` | 页面设计器 |
 | `pnpm dev:web` | 业务管理端 |
 | `pnpm dev:page` | 页面服务 |
@@ -32,6 +40,21 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 | `pnpm dev:client-permission` | 业务后台权限 |
 | `pnpm dev:admin-api` | 管理端网关 |
 | `pnpm dev:storybook` | 组件库文档 |
+
+开发时先停掉已经单独开着的 `dev:*` 任务，再执行 `pnpm dev`。控制台里可以按服务看状态、健康和日志，停止时按依赖倒序退出。
+
+监控入口：
+
+| 地址 | 作用 |
+| --- | --- |
+| `http://127.0.0.1:3001` | Uptime Kuma 健康看板。本地账号 `admin` / `adminadmin1` |
+| `http://127.0.0.1:9999` | Dozzle，看容器实时日志 |
+| `http://127.0.0.1:3000` | Grafana，查 Loki 里的历史日志。账号 `admin` / `admin` |
+| `http://127.0.0.1:4111` | Mastra，看 Agent 自己的调用链 |
+
+四个 Nest 服务的 `GET /health` 会检查数据库和下游。不健康时返回 `503`。
+
+本地部署和应用开发不要同时占用同一组端口。部署前先停掉 `pnpm dev`。`agent-api` 仍在本机用 `pnpm dev:agent` 启动，观测继续走 Mastra 页面。
 
 ## 应用 `apps/`
 
@@ -45,13 +68,13 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 
 业务管理端，React + Vite，开发端口 `5173`。
 
-登录后按页面规格渲染真正的后台页面，同时提供本租户的权限管理：用户、角色、权限点、菜单、权限包。请求经 `/api` 转到 `admin-api`。首页目前用组件库里的示例页面规格演示渲染效果。
+登录后按角色菜单进入页面。当前用户走 `/users/profile`，侧栏和页面路由走 `/menus`，地址由 React Router 管理。菜单绑定了已发布规格时，用 `JsonRenderPage` 渲染 page-api 返回的现行 Spec。同时提供本租户的权限管理：用户、角色、权限点、菜单、权限包。登录和权限请求经 `/api` 转到 `admin-api`，已发布页面经 `/page-api` 转到 `page-api`。
 
 ### `page-api`
 
 页面服务，NestJS，默认端口 `4300`，数据在 PostgreSQL。
 
-保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里，会话基于 Keycloak。页面和模板的读写会按设计器权限点检查。`/iam` 会先核对当前用户有没有设计器权限，再转发到 `permission-api`。Keycloak 通知退出后，这里的会话立刻失效。
+保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里，会话基于 Keycloak。页面和模板的读写会按设计器权限点检查。`/iam` 会先核对当前用户有没有设计器权限，再转发到 `permission-api`。`/runtime/pages` 只返回已发布页面，供管理端渲染。Keycloak 通知退出后，这里的会话立刻失效。
 
 ### `agent-api`
 
@@ -75,7 +98,7 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 
 业务管理端网关，NestJS，默认端口 `4600`。
 
-给 `admin-web` 做登录、回调、当前用户和退出。登录后按这个人已分配角色的租户进入；`/access` 先按权限点检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。Keycloak 通知退出后，这里的会话立刻失效。
+给 `admin-web` 做登录、回调、当前用户、当前用户菜单和退出。登录后按这个人已分配角色的租户进入；`/access` 先按权限点检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。Keycloak 通知退出后，这里的会话立刻失效。
 
 ## 共享包 `packages/`
 

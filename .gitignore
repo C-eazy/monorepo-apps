@@ -2,6 +2,7 @@
 node_modules
 
 # build outputs
+.deploy
 dist
 dist-ssr
 storybook-static
@@ -22,7 +23,8 @@ coverage
 !.env.example
 *.local
 
-# logs
+# local tools and process logs
+.tools
 logs
 *.log
 npm-debug.log*
@@ -33,6 +35,7 @@ pnpm-debug.log*
 # os / editor
 .DS_Store
 Thumbs.db
+nul
 .idea
 *.suo
 *.ntvs*

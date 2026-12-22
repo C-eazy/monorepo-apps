@@ -1,4 +1,10 @@
-type ApiResult<T> = { success: true; data: T } | { success: false; message: string };
+type ApiResult<T> = {
+  code: number;
+  msg: string;
+  data: T;
+  requestId: string;
+  requestTime: string;
+};
 
 let redirecting = false;
 
@@ -8,7 +14,7 @@ export function redirectToLogin() {
     return;
   }
   redirecting = true;
-  const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const returnTo = `${window.location.pathname}${window.location.search}`;
   window.location.assign(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
 }
 
@@ -29,8 +35,8 @@ export async function request<T>(url: string, options?: RequestInit): Promise<T>
   } catch {
     throw new Error(`请求失败（${response.status}）`);
   }
-  if (!response.ok || !result.success) {
-    throw new Error(result.success ? `请求失败（${response.status}）` : result.message || "请求失败");
+  if (!response.ok || result.code !== 0) {
+    throw new Error(result.msg || `请求失败（${response.status}）`);
   }
   return result.data;
 }

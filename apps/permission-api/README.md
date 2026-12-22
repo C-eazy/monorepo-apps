@@ -4,7 +4,7 @@
 
 管的是「谁能使用 Studio」：用户、内置角色、权限点、授权和鉴权。本服务自己不提供登录。Studio 不直连它，由 `page-api` 的 `/iam` 代理过来。
 
-响应信封是 `{ success: true, data }` 或 `{ success: false, message }`。
+响应信封是 `{ code, msg, data, requestId, requestTime }`。成功时 `code` 为 `0`，失败时 `code` 与 HTTP 状态码一致。
 
 ## 启动
 
@@ -24,7 +24,7 @@ pnpm dev:permission
 | `pnpm db:generate` | 根据 schema 生成迁移 |
 | `pnpm db:migrate` | 执行 `drizzle/` 里的迁移 |
 
-健康检查：`GET /health`。
+健康检查：`GET /health`。会检查数据库。不健康时返回 `503`。
 
 ## 环境变量
 
