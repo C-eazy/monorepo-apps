@@ -6,7 +6,7 @@ import {
 } from "@nestjs/common";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
-import { DatabaseService } from "../database/database.service";
+import { DatabaseService } from "../../database/database.service";
 import {
   menus,
   packageMenus,
@@ -17,7 +17,7 @@ import {
   subjects,
   tenantPackages,
   userRoles,
-} from "../database/schema";
+} from "../../database/schema";
 import type {
   AccessQuerySchema,
   BindPackageSchema,

@@ -1,6 +1,6 @@
 # permission-api
 
-设计器权限服务。NestJS + Drizzle，默认端口 `4400`。数据在 PostgreSQL 数据库 `ai_admin_iam` 的 `iam` schema。
+设计器权限服务。NestJS + Drizzle，默认端口 `4400`。数据在 PostgreSQL 数据库 `ai_admin_iam` 的 `iam` schema。权限模块放在 `src/modules/iam`。
 
 管的是「谁能使用 Studio」：用户、内置角色、权限点、授权和鉴权。本服务自己不提供登录。Studio 不直连它，由 `page-api` 的 `/iam` 代理过来。
 

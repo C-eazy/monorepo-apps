@@ -9,8 +9,8 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { and, desc, eq, isNull, or, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { DatabaseService } from "../database/database.service";
-import { grants, permissions, rolePermissions, roles, subjects } from "../database/schema";
+import { DatabaseService } from "../../database/database.service";
+import { grants, permissions, rolePermissions, roles, subjects } from "../../database/schema";
 import { builtinPermissions, builtinRoles } from "./builtin";
 import type { z } from "zod";
 import type { CheckSchema, CreateGrantSchema, UpdateSubjectStatusSchema, UpsertSubjectSchema } from "./iam.schemas";

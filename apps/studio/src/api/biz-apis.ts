@@ -1,0 +1,40 @@
+import { request } from "./pages";
+
+export type BizApiKind = "list" | "detail" | "write" | "overview";
+
+export type BizApi = {
+  id: string;
+  name: string;
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  path: string;
+  url: string;
+  kind: BizApiKind;
+  listKey?: string;
+  totalKey?: string;
+  valueKey?: string;
+  labelKey?: string;
+};
+
+export type BizApiUsage = "list" | "options" | "source" | "event";
+
+export function listBizApis() {
+  return request<BizApi[]>("/apis");
+}
+
+export function apisForUsage(apis: BizApi[], usage: BizApiUsage) {
+  if (usage === "event") {
+    return apis;
+  }
+  if (usage === "source") {
+    return apis.filter((item) => item.kind === "list" || item.kind === "overview");
+  }
+  return apis.filter((item) => item.kind === "list");
+}
+
+export function matchBizApi(apis: BizApi[], url: string, method?: string) {
+  const current = url.trim();
+  if (!current) {
+    return undefined;
+  }
+  return apis.find((item) => item.url === current && (!method || item.method === method)) ?? apis.find((item) => item.url === current);
+}

@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/common";
-import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { AccessService } from "./access.service";
 import {
   BindPackageSchema,

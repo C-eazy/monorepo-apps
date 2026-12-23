@@ -194,6 +194,7 @@ function InspectorBody({
         <PanelSection title="数据源">
           <PageSourceForm
             hint="这张表的列表接口。同一区域里的查询、重置、翻页和刷新都请求这里。"
+            usage="list"
             value={selected.props.source}
             onChange={(source) => writeProps({ ...selected.props, source })}
           />

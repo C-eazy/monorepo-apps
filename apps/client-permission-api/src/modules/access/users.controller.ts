@@ -1,5 +1,5 @@
 import { Controller, Get, Query } from "@nestjs/common";
-import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { AccessService } from "./access.service";
 import { AccessQuerySchema } from "./access.schemas";
 

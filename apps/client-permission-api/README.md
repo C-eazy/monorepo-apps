@@ -1,6 +1,6 @@
 # client-permission-api
 
-业务后台权限服务。NestJS + Drizzle，默认端口 `4500`。数据在 PostgreSQL 数据库 `ai_admin_access` 的 `access` schema。
+业务后台权限服务。NestJS + Drizzle，默认端口 `4500`。数据在 PostgreSQL 数据库 `ai_admin_access` 的 `access` schema。权限模块放在 `src/modules/access`。
 
 管的是「登录业务后台之后能做什么」：按租户维护用户、角色、权限点、菜单、权限包，以及当前用户的菜单和鉴权。本服务自己不提供登录。`admin-web` 不直连它，由 `admin-api` 的 `/access` 代理过来，租户和操作人从登录会话里取。
 

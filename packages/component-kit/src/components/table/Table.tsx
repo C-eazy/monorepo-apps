@@ -1,5 +1,5 @@
 import type { FieldOption, TableColumn, TableProps } from "@ai-admin/page-schema";
-import type { ColumnsDefine } from "@visactor/vtable";
+import type { ColumnsDefine, ListTable as ListTableInstance } from "@visactor/vtable";
 import { ListTable } from "@visactor/react-vtable";
 import { FilterPlugin } from "@visactor/vtable-plugins";
 import { Button, Checkbox, Empty, Flex, Pagination, Popover, Select, Spin, Typography } from "antd";
@@ -118,15 +118,7 @@ export function Table({
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [fullHeight, setFullHeight] = useState(0);
-  const tableRef = useRef<{
-    getTableIndexByField: (field: string) => number;
-    scrollToCol: (col: number) => void;
-    columnHeaderLevelCount?: number;
-    rowCount: number;
-    records: Record<string, unknown>[];
-    changeCellValue: (col: number, row: number, value: string | number | null) => void;
-    getCellOriginRecord: (col: number, row: number) => unknown;
-  } | null>(null);
+  const tableRef = useRef<ListTableInstance | null>(null);
   const height = fullscreen ? fullHeight : (props.height ?? 320);
   const filterPlugin = useMemo(
     () =>
@@ -422,7 +414,7 @@ export function Table({
           option={option}
           height={height}
           onReady={(instance) => {
-            tableRef.current = instance;
+            tableRef.current = instance.isListTable() ? (instance as ListTableInstance) : null;
           }}
           onChangeCellValue={(event) => {
             if (!props.showSummary || typeof event.field !== "string") {

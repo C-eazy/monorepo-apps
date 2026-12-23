@@ -1,6 +1,6 @@
 import { Controller, Get, Param, ParseUUIDPipe } from "@nestjs/common";
-import { Public } from "../auth/public.decorator";
-import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { Public } from "../../auth/public.decorator";
+import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { PagesService } from "./pages.service";
 import { z } from "zod";
 

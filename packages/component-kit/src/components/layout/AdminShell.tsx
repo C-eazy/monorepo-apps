@@ -42,7 +42,9 @@ function MenuGlyph({ name }: { name?: string }) {
                 ? "M5 5h6v6H5zm8 0h6v6h-6zM5 13h6v6H5zm8 0h6v6h-6z"
                 : key.includes("shop") || key.includes("商品")
                   ? "M6 8h12l-1 11H7L6 8zm3 0V7a3 3 0 0 1 6 0v1"
-                  : "M5 12h14";
+                  : key.includes("model") || key.includes("建模")
+                    ? "M4 7h16v10H4zm3 3h4m-4 3h10"
+                    : "M5 12h14";
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={path} />

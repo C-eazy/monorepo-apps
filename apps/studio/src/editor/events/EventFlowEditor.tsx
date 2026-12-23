@@ -35,6 +35,7 @@ import { createPortal } from "react-dom";
 import "@xyflow/react/dist/style.css";
 import { Button, executeFlow, type FlowAssume, type FlowTraceStep } from "@ai-admin/component-kit";
 import { DialogButton } from "../../ui/dialog";
+import { ApiSelect } from "../forms/ApiSelect";
 import { actionNode, conditionNode, createPort, nodeLabel, withTrigger } from "./event-flow";
 
 const fieldClass =
@@ -611,8 +612,19 @@ function NodeInspector({
         dialogs={dialogs}
         events={events}
         allowAllSources={node.data.action === "reload"}
+        pickApi={node.data.action === "request"}
         onAdd={() => onAddPort("inputs")}
         onChange={(portId, patch) => onUpdatePort("inputs", portId, patch)}
+        onPickApi={(api) => {
+          const urlPort = node.data.inputs.find((port) => port.name === "地址");
+          const methodPort = node.data.inputs.find((port) => port.name === "方法");
+          if (urlPort) {
+            onUpdatePort("inputs", urlPort.id, { value: api?.url });
+          }
+          if (methodPort && api) {
+            onUpdatePort("inputs", methodPort.id, { value: api.method });
+          }
+        }}
         onRemove={(portId) => onRemovePort("inputs", portId)}
       />
       <PortList
@@ -642,8 +654,10 @@ function PortList({
   dialogs,
   events,
   allowAllSources,
+  pickApi,
   onAdd,
   onChange,
+  onPickApi,
   onRemove,
 }: {
   title: string;
@@ -653,8 +667,10 @@ function PortList({
   dialogs: FlowTarget[];
   events: EventFlow[];
   allowAllSources?: boolean;
+  pickApi?: boolean;
   onAdd: () => void;
   onChange: (portId: string, patch: Partial<FlowPort>) => void;
+  onPickApi?: (api: { url: string; method: string } | null) => void;
   onRemove: (portId: string) => void;
 }) {
   return (
@@ -757,7 +773,26 @@ function PortList({
                 ))}
               </select>
             ) : null}
-            {showValue && port.name !== "数据源" && port.name !== "事件" && port.name !== "弹窗" && port.name !== "表单" ? (
+            {showValue && pickApi && port.name === "地址" ? (
+              <div className="mt-1">
+                <ApiSelect value={port.value ?? ""} usage="event" onSelect={(api) => onPickApi?.(api)} />
+              </div>
+            ) : null}
+            {showValue && pickApi && port.name === "地址" && (port.value ?? "").includes(":") ? (
+              <input
+                className={`${fieldClass} mt-1`}
+                aria-label={`${title}地址`}
+                placeholder="把 :id 换成实际编号"
+                value={port.value ?? ""}
+                onChange={(event) => onChange(port.id, { value: event.target.value })}
+              />
+            ) : null}
+            {showValue &&
+            port.name !== "数据源" &&
+            port.name !== "事件" &&
+            port.name !== "弹窗" &&
+            port.name !== "表单" &&
+            !(pickApi && port.name === "地址") ? (
               <input
                 className={`${fieldClass} mt-1`}
                 aria-label={`${title}固定值`}

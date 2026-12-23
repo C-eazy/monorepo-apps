@@ -1,5 +1,5 @@
 import { createElement, SpecSchema, type EventFlow, type FlowNode, type FlowPort, type Spec } from "@ai-admin/page-schema";
-import type { TemplateSlot } from "../database/schema";
+import type { TemplateSlot } from "../../database/schema";
 
 function port(id: string, name: string, value?: string): FlowPort {
   return value === undefined ? { id, name, kind: "any" } : { id, name, kind: "string", value };

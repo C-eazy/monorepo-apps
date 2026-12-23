@@ -1,8 +1,8 @@
 # page-api
 
-页面服务。NestJS + Drizzle，默认端口 `4300`。数据在 PostgreSQL 数据库 `ai_admin_page` 的 `studio` schema。
+页面服务。NestJS + Drizzle，默认端口 `4300`。数据在 PostgreSQL 数据库 `ai_admin_page` 的 `studio` schema。页面和模板模块放在 `src/modules/pages`。
 
-保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里。页面和模板的读写会向 `permission-api` 核对设计器权限点。`/iam` 先检查当前用户权限，再转发到 `permission-api`。
+保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里。页面和模板的读写会向 `permission-api` 核对设计器权限点。`/iam` 先检查当前用户权限，再转发到 `permission-api`。`/apis` 和目录里的业务路径先检查页面读写权限，再转发到 `admin-api`。
 
 响应信封是 `{ code, msg, data, requestId, requestTime }`。成功时 `code` 为 `0`，失败时 `code` 与 HTTP 状态码一致。
 
@@ -41,6 +41,8 @@ pnpm dev:page
 | `OIDC_INTERNAL_ISSUER` | 容器内部访问 Keycloak。本机开发可留空 |
 | `SESSION_SECRET`、`SESSION_COOKIE` | 会话 Cookie。上线前换成随机串 |
 | `PERMISSION_API_URL` | 默认 `http://127.0.0.1:4400` |
+| `ADMIN_API_URL` | 默认 `http://127.0.0.1:4600`。Studio 选接口和预览业务数据转到这里 |
+| `STUDIO_PROXY_TOKEN` | 转发给 `admin-api` 时带上的内部口令，两边要一致 |
 | `SESSION_REVOKE_FILE` | 已退出会话的作废记录 |
 
 ## 数据
@@ -108,5 +110,9 @@ pnpm dev:page
 ### 权限代理 `/iam`
 
 `GET` 需要 `iam.read`，其他方法需要 `iam.grant`。路径去掉 `/iam` 后转发到 `permission-api`。写入时会带上当前用户的 `createdBySub`。
+
+### 业务接口 `/apis`、`/materials`
+
+`GET /apis` 需要 `page.read`，返回 `admin-api` 自动收集的业务接口目录。目录里的路径前缀，`GET` 需要 `page.read`，其他方法需要 `page.write`，再原样转发到 `admin-api`。页面规格里写的是管理端地址，例如 `/api/materials`，Studio 预览时由这里转到业务服务。
 
 页面规格用 `@ai-admin/page-schema` 的 `SpecSchema` 校验。登录用 `@ai-admin/auth-kit`。整体仓库说明见根目录 [`PROJECTS.md`](../../PROJECTS.md)。

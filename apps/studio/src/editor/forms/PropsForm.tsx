@@ -1,6 +1,8 @@
 import type { JsonSchema } from "@ai-admin/page-schema";
-import { loadRemoteOptions } from "@ai-admin/component-kit";
 import { useState, type ReactNode } from "react";
+import { previewApi, type ApiPreviewResult } from "../../api/preview-api";
+import { ApiPreview } from "./ApiPreview";
+import { ApiSelect } from "./ApiSelect";
 import { ColumnField } from "./ColumnDialog";
 
 const fieldLabels: Record<string, string> = {
@@ -49,7 +51,6 @@ const fieldLabels: Record<string, string> = {
   hoverColor: "悬浮色",
   children: "子列",
   mergeFields: "合并列",
-  merge: "合并键",
   startField: "开始",
   endField: "结束",
   progressField: "进度",
@@ -110,7 +111,10 @@ const valueLabels: Record<string, string> = {
 const controlClass =
   "h-7 w-full min-w-0 rounded border border-[#d9d9d9] bg-white px-2 text-xs outline-none focus:border-[#1677ff]";
 
-function labelOf(key: string) {
+function labelOf(key: string, schema?: JsonSchema) {
+  if (key === "merge") {
+    return schema?.type === "boolean" ? "合并" : "合并键";
+  }
   return fieldLabels[key] ?? key;
 }
 
@@ -325,37 +329,52 @@ function RemoteSourceFields({
 }) {
   const record = (value ?? {}) as Record<string, unknown>;
   const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState("");
+  const [preview, setPreview] = useState<ApiPreviewResult | null>(null);
+  const [error, setError] = useState("");
   const url = typeof record.url === "string" ? record.url.trim() : "";
   const test = () => {
     if (!url) {
       return;
     }
     setTesting(true);
-    setResult("");
-    loadRemoteOptions({
+    setPreview(null);
+    setError("");
+    previewApi({
       url,
-      method: record.method === "POST" ? "POST" : record.method === "GET" ? "GET" : undefined,
-      listKey: typeof record.listKey === "string" ? record.listKey : undefined,
-      valueKey: typeof record.valueKey === "string" ? record.valueKey : undefined,
-      labelKey: typeof record.labelKey === "string" ? record.labelKey : undefined,
-      descriptionKey: typeof record.descriptionKey === "string" ? record.descriptionKey : undefined,
+      method: record.method === "POST" ? "POST" : "GET",
     })
-      .then((list) => {
-        const preview = list
-          .slice(0, 3)
-          .map((item) => item.label)
-          .join("、");
-        setResult(preview ? `${list.length} 条：${preview}` : "接口没有返回选项");
-      })
+      .then(setPreview)
       .catch((reason: unknown) => {
-        setResult(reason instanceof Error ? reason.message : "请求失败");
+        setError(reason instanceof Error ? reason.message : "请求失败");
       })
       .finally(() => setTesting(false));
   };
   return (
     <div className="flex flex-col gap-2">
-      {Object.entries(schema.properties ?? {}).map(([key, child]) => (
+      <FieldRow label="接口">
+        <ApiSelect
+          value={url}
+          method={typeof record.method === "string" ? record.method : undefined}
+          usage="options"
+          onSelect={(api) =>
+            onChange(
+              api
+                ? {
+                    ...record,
+                    url: api.url,
+                    method: api.method === "POST" ? "POST" : "GET",
+                    listKey: api.listKey,
+                    valueKey: api.valueKey,
+                    labelKey: api.labelKey,
+                  }
+                : { ...record, url: "" },
+            )
+          }
+        />
+      </FieldRow>
+      {Object.entries(schema.properties ?? {})
+        .filter(([key]) => key !== "url")
+        .map(([key, child]) => (
         <FieldRow key={key} label={labelOf(key)}>
           <LeafControl
             schema={child}
@@ -375,7 +394,7 @@ function RemoteSourceFields({
       >
         {testing ? "请求中" : "测试接口"}
       </button>
-      {result ? <p className="text-[11px] leading-4 text-muted-foreground">{result}</p> : null}
+      <ApiPreview result={preview} error={error} />
     </div>
   );
 }
@@ -441,10 +460,10 @@ function FieldBlock({
   captioned?: boolean;
 }) {
   const resolved = withDefs(schema, child);
-  if (name === "merge") {
+  if (name === "merge" && resolved.type !== "boolean") {
     return (
       <div className="flex flex-col gap-1">
-        <span className="text-[11px] text-muted-foreground">{labelOf(name)}</span>
+        <span className="text-[11px] text-muted-foreground">{labelOf(name, resolved)}</span>
         <MergeInput value={record[name]} onChange={(next) => onChange({ ...record, [name]: next })} />
       </div>
     );
@@ -474,7 +493,7 @@ function FieldBlock({
       schema={resolved}
       value={record[name]}
       required={schema.required?.includes(name) ?? false}
-      placeholder={labelOf(name)}
+      placeholder={labelOf(name, resolved)}
       captioned={captioned}
       defaultChecked={name === "filterable" ? (record.widget ?? "text") !== "button" : undefined}
       onChange={(next) => onChange({ ...record, [name]: next })}
@@ -486,7 +505,7 @@ function FieldBlock({
   if (child.type === "boolean") {
     return (
       <label className="flex h-7 items-center justify-between">
-        <span className="text-xs text-[#595959]">{labelOf(name)}</span>
+        <span className="text-xs text-[#595959]">{labelOf(name, resolved)}</span>
         {control}
       </label>
     );
@@ -494,12 +513,12 @@ function FieldBlock({
   if (!isLeaf(child)) {
     return (
       <div className="flex flex-col gap-1">
-        <span className="text-[11px] text-muted-foreground">{labelOf(name)}</span>
+        <span className="text-[11px] text-muted-foreground">{labelOf(name, resolved)}</span>
         {control}
       </div>
     );
   }
-  return <FieldRow label={labelOf(name)}>{control}</FieldRow>;
+  return <FieldRow label={labelOf(name, resolved)}>{control}</FieldRow>;
 }
 
 function isOptionItem(schema: JsonSchema) {

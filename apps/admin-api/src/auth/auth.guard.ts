@@ -17,6 +17,19 @@ export class AuthGuard implements CanActivate {
       return true;
     }
     const request = context.switchToHttp().getRequest<Request & { user?: unknown }>();
+    const proxyToken = request.headers["x-studio-proxy"];
+    const expected = process.env.STUDIO_PROXY_TOKEN?.trim();
+    if (expected && typeof proxyToken === "string" && proxyToken === expected) {
+      const subHeader = request.headers["x-studio-sub"];
+      const sub = typeof subHeader === "string" && subHeader.trim() ? subHeader.trim() : "studio";
+      request.user = {
+        sub,
+        name: "Studio",
+        email: null,
+        tenantId: process.env.DEFAULT_TENANT_ID?.trim() || "00000000-0000-4000-8000-000000000001",
+      } as ClientSession;
+      return true;
+    }
     const session = this.auth.flow.session<{ tenantId?: string }>(request);
     if (!session?.tenantId) {
       throw new UnauthorizedException("未登录");

@@ -8,13 +8,13 @@ export class UsersController {
 
   @Get("profile")
   async profile(@CurrentUser() user: ClientSession) {
-    const access = await this.auth.currentAccess(user.sub, user.tenantId);
+    const codes = await this.auth.currentCodes(user.sub, user.tenantId);
     return {
       sub: user.sub,
       name: user.name,
       email: user.email,
       tenantId: user.tenantId,
-      codes: access.codes,
+      codes,
     };
   }
 }

@@ -7,12 +7,13 @@ import {
 import type { Request, Response } from "express";
 import { map, type Observable } from "rxjs";
 import { apiEnvelope } from "./api-envelope";
+import { formatDates } from "./format-dates";
 
 @Injectable()
 export class ApiResponseInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<Request>();
     const response = context.switchToHttp().getResponse<Response>();
-    return next.handle().pipe(map((data) => apiEnvelope(request, response, 0, "ok", data ?? null)));
+    return next.handle().pipe(map((data) => apiEnvelope(request, response, 0, "ok", formatDates(data ?? null))));
   }
 }

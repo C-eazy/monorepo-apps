@@ -9,7 +9,7 @@ export type ApiEnvelope<T> = {
   requestTime: string;
 };
 
-export function readRequestId(request: Request) {
+function readRequestId(request: Request) {
   const header = request.headers["x-request-id"];
   const value = Array.isArray(header) ? header[0] : header;
   return value?.trim() || randomUUID();

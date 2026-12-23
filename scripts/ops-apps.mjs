@@ -71,7 +71,7 @@ function seedWeb(volume, distDir) {
 
 run("docker", ["compose", "up", "-d"]);
 
-for (const app of ["permission-api", "client-permission-api", "page-api"]) {
+for (const app of ["permission-api", "client-permission-api", "page-api", "admin-api"]) {
   run("pnpm", ["--dir", `apps/${app}`, "db:migrate"]);
 }
 

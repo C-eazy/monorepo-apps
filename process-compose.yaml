@@ -127,7 +127,7 @@ processes:
 
   admin-api:
     namespace: admin
-    description: 管理端网关
+    description: 业务服务 API
     command: pnpm --dir apps/admin-api dev
     log_location: ./logs/admin-api.log
     depends_on:

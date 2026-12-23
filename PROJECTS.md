@@ -38,7 +38,7 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 | `pnpm dev:agent` | 页面生成 Agent |
 | `pnpm dev:permission` | 设计器权限 |
 | `pnpm dev:client-permission` | 业务后台权限 |
-| `pnpm dev:admin-api` | 管理端网关 |
+| `pnpm dev:admin-api` | 业务服务 API |
 | `pnpm dev:storybook` | 组件库文档 |
 
 开发时先停掉已经单独开着的 `dev:*` 任务，再执行 `pnpm dev`。控制台里可以按服务看状态、健康和日志，停止时按依赖倒序退出。
@@ -62,19 +62,19 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 
 页面设计器，React + Vite，开发端口 `5174`。
 
-用来创建、编辑、预览和发布管理页面，以及维护页面模板。编辑器里可以拖放组件、改属性、给按钮和单元格接线（事件流），也可以从模板填插槽生成新页面。有权限的人可以在这里给设计器用户分配角色。请求经 `/api` 转到 `page-api`。
+用来创建、编辑、预览和发布管理页面，以及维护页面模板。编辑器里可以拖放组件、改属性、给按钮和单元格接线（事件流），也可以从模板填插槽生成新页面。配置页面数据源时，从 `admin-api` 暴露的业务接口里选择。有权限的人可以在这里给设计器用户分配角色。请求经 `/api` 转到 `page-api`。
 
 ### `admin-web`
 
 业务管理端，React + Vite，开发端口 `5173`。
 
-登录后按角色菜单进入页面。当前用户走 `/users/profile`，侧栏和页面路由走 `/menus`，地址由 React Router 管理。菜单绑定了已发布规格时，用 `JsonRenderPage` 渲染 page-api 返回的现行 Spec。同时提供本租户的权限管理：用户、角色、权限点、菜单、权限包。登录和权限请求经 `/api` 转到 `admin-api`，已发布页面经 `/page-api` 转到 `page-api`。
+登录后按角色菜单进入页面。当前用户走 `/users/profile`，侧栏和页面路由走 `/menus`，地址由 React Router 管理。菜单绑定了已发布规格时，用 `JsonRenderPage` 渲染 page-api 返回的现行 Spec。同时提供本租户的权限管理：用户、角色、权限点、菜单、权限包。登录、权限和业务数据请求经 `/api` 转到 `admin-api`，已发布页面经 `/page-api` 转到 `page-api`。
 
 ### `page-api`
 
 页面服务，NestJS，默认端口 `4300`，数据在 PostgreSQL。
 
-保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里，会话基于 Keycloak。页面和模板的读写会按设计器权限点检查。`/iam` 会先核对当前用户有没有设计器权限，再转发到 `permission-api`。`/runtime/pages` 只返回已发布页面，供管理端渲染。Keycloak 通知退出后，这里的会话立刻失效。
+保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里，会话基于 Keycloak。页面和模板的读写会按设计器权限点检查。`/iam` 会先核对当前用户有没有设计器权限，再转发到 `permission-api`。`/apis` 和目录里的业务路径会先核对页面读写权限，再转发到 `admin-api`，供 Studio 选接口和预览。`/runtime/pages` 只返回已发布页面，供管理端渲染。Keycloak 通知退出后，这里的会话立刻失效。
 
 ### `agent-api`
 
@@ -96,9 +96,9 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 
 ### `admin-api`
 
-业务管理端网关，NestJS，默认端口 `4600`。
+业务服务 API，NestJS，默认端口 `4600`。数据在 PostgreSQL 的 `ai_admin_biz`。
 
-给 `admin-web` 做登录、回调、当前用户、当前用户菜单和退出。登录后按这个人已分配角色的租户进入；`/access` 先按权限点检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。Keycloak 通知退出后，这里的会话立刻失效。
+给 `admin-web` 做登录、回调、当前用户、当前用户菜单和退出。登录后按这个人已分配角色的租户进入；`/access` 先按权限点检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。业务接口按表手写，例如物料的列表、增删改查、汇总和复制走 `/materials`。`/apis` 列出这些业务接口，供 Studio 选择。Keycloak 通知退出后，这里的会话立刻失效。
 
 ## 共享包 `packages/`
 

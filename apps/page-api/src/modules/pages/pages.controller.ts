@@ -2,9 +2,9 @@ import { SpecSchema, type Spec } from "@ai-admin/page-schema";
 import type { Session } from "@ai-admin/auth-kit";
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, ParseUUIDPipe, Post, Put } from "@nestjs/common";
 import { z } from "zod";
-import { AuthService } from "../auth/auth.service";
-import { CurrentUser } from "../auth/public.decorator";
-import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { AuthService } from "../../auth/auth.service";
+import { CurrentUser } from "../../auth/public.decorator";
+import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { PagesService, type SlotValues } from "./pages.service";
 
 const PageKeySchema = z

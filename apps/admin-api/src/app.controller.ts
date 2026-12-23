@@ -2,11 +2,15 @@ import { Controller, Get, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Response } from "express";
 import { Public } from "./auth/public.decorator";
+import { DatabaseService } from "./database/database.service";
 import { check, checkHttp, isHealthy } from "./health";
 
 @Controller()
 export class AppController {
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly database: DatabaseService,
+  ) {}
 
   @Public()
   @Get("health/live")
@@ -25,6 +29,7 @@ export class AppController {
     ).replace(/\/$/, "");
 
     const checks = {
+      database: await check("database", () => this.database.ping()),
       clientPermissionApi: await check("clientPermissionApi", () => checkHttp(`${accessApi}/health`)),
       keycloak: await check("keycloak", () => checkHttp(`${issuer}/.well-known/openid-configuration`)),
     };

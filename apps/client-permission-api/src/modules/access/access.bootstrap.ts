@@ -1,8 +1,8 @@
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { and, eq } from "drizzle-orm";
-import { DatabaseService } from "../database/database.service";
-import { menus, packageMenus, permissions, roleMenus, roles, subjects, tenantPackages, userRoles } from "../database/schema";
+import { DatabaseService } from "../../database/database.service";
+import { menus, packageMenus, permissions, roleMenus, roles, subjects, tenantPackages, userRoles } from "../../database/schema";
 
 /** 管理端自己的权限点。检查时要求它们挂在菜单上，并且在租户套餐和角色里。 */
 const managementPermissions = [

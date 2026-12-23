@@ -1,4 +1,5 @@
 import { Button, Input } from "@ai-admin/component-kit";
+import { ApiSelect } from "../editor/forms/ApiSelect";
 import type { ButtonProps, FormProps, SearchBarProps, TableColumn, TableProps } from "@ai-admin/page-schema";
 import type { TemplateRecord } from "../api/templates";
 
@@ -174,13 +175,15 @@ export function TemplateSlotsForm({
                 maxLength={255}
                 onChange={(title) => update(index, { ...draft, title })}
               />
-              <Input
-                name={`${draft.key}-url`}
-                label="接口地址"
-                placeholder="http://"
-                value={draft.url}
-                onChange={(url) => update(index, { ...draft, url })}
-              />
+              <label className="flex flex-col gap-1 text-sm text-[#595959]">
+                接口
+                <ApiSelect
+                  className="h-8 w-full rounded border border-[#d9d9d9] bg-white px-2 text-sm outline-none focus:border-[#1677ff]"
+                  value={draft.url}
+                  usage="list"
+                  onSelect={(api) => update(index, { ...draft, url: api?.url ?? "" })}
+                />
+              </label>
               <RowList
                 prefix={`${draft.key}-column`}
                 rows={draft.columns.map((row) => ({ first: row.title, second: row.dataIndex }))}

@@ -186,6 +186,7 @@ services:
       PORT: 4300
       DATABASE_URL: postgresql://ai_admin:local_dev_password@postgres:5432/ai_admin_page
       PERMISSION_API_URL: http://permission-api:4400
+      ADMIN_API_URL: http://admin-api:4600
       OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/ai-admin
     ports:
       - "4300:4300"
@@ -193,6 +194,8 @@ services:
       - "host.docker.internal:host-gateway"
     depends_on:
       permission-api:
+        condition: service_healthy
+      admin-api:
         condition: service_healthy
       keycloak:
         condition: service_started

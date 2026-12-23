@@ -60,13 +60,10 @@ export class AuthService {
     throw new ForbiddenException(message);
   }
 
-  async currentAccess(sub: string, tenantId: string) {
+  async currentCodes(sub: string, tenantId: string) {
     const query = new URLSearchParams({ sub, tenantId });
-    const { body } = await this.callAccessApi<{ codes: string[]; menus: AccessMenu[] }>("GET", `/users/profile/access?${query}`);
-    if (!isApiOk(body)) {
-      return { codes: [] as string[], menus: [] as AccessMenu[] };
-    }
-    return { codes: body.data.codes ?? [], menus: body.data.menus ?? [] };
+    const { body } = await this.callAccessApi<{ codes: string[] }>("GET", `/users/profile/access?${query}`);
+    return isApiOk(body) ? (body.data.codes ?? []) : [];
   }
 
   async currentMenus(sub: string, tenantId: string) {

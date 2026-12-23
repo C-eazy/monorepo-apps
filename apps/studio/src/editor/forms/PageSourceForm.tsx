@@ -1,19 +1,21 @@
 import type { PageSource } from "@ai-admin/page-schema";
-import { loadPageData } from "@ai-admin/component-kit";
 import { useState, type ReactNode } from "react";
+import type { BizApiUsage } from "../../api/biz-apis";
+import { previewApi, type ApiPreviewResult } from "../../api/preview-api";
 import { Dialog, DialogButton } from "../../ui/dialog";
-
-const controlClass =
-  "h-7 w-full min-w-0 rounded border border-[#d9d9d9] bg-white px-2 text-xs outline-none focus:border-[#1677ff]";
+import { ApiPreview } from "./ApiPreview";
+import { ApiSelect } from "./ApiSelect";
 
 export function PageSourceForm({
   value,
   onChange,
   hint = "页面公共数据。页面出现时请求，结果留给后续事件使用。表格列表请在表格上单独配置。",
+  usage = "source",
 }: {
   value: PageSource | undefined;
   onChange: (value: PageSource) => void;
   hint?: string;
+  usage?: BizApiUsage;
 }) {
   const source = value ?? { url: "" };
   const [open, setOpen] = useState(false);
@@ -22,11 +24,23 @@ export function PageSourceForm({
       <p className="text-[11px] leading-4 text-[#8c8c8c]">{hint}</p>
       <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_28px] items-center gap-2">
         <span className="text-xs text-[#595959]">接口</span>
-        <input
-          className={controlClass}
-          placeholder="http://"
+        <ApiSelect
           value={source.url}
-          onChange={(event) => onChange({ ...source, url: event.target.value })}
+          method={source.method}
+          usage={usage}
+          onSelect={(api) =>
+            onChange(
+              api
+                ? {
+                    ...source,
+                    url: api.url,
+                    method: api.method === "POST" ? "POST" : "GET",
+                    listKey: api.listKey,
+                    totalKey: api.totalKey,
+                  }
+                : { ...source, url: "" },
+            )
+          }
         />
         <button
           type="button"
@@ -40,6 +54,7 @@ export function PageSourceForm({
       {open ? (
         <SourceDialog
           source={source}
+          usage={usage}
           onClose={() => setOpen(false)}
           onConfirm={(next) => {
             onChange(next);
@@ -53,36 +68,38 @@ export function PageSourceForm({
 
 function SourceDialog({
   source,
+  usage,
   onClose,
   onConfirm,
 }: {
   source: PageSource;
+  usage: BizApiUsage;
   onClose: () => void;
   onConfirm: (source: PageSource) => void;
 }) {
   const [draft, setDraft] = useState(source);
   const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState("");
+  const [preview, setPreview] = useState<ApiPreviewResult | null>(null);
+  const [error, setError] = useState("");
   const update = (patch: Partial<PageSource>) => setDraft((current) => ({ ...current, ...patch }));
   const test = () => {
     if (!draft.url.trim()) {
       return;
     }
     setTesting(true);
-    setResult("");
-    loadPageData(draft, { page: 1, pageSize: 10 })
-      .then((data) => {
-        const fields = Object.keys(data.records[0] ?? {}).slice(0, 6).join("、");
-        setResult(fields ? `${data.records.length} 条，字段 ${fields}` : `${data.records.length} 条`);
-      })
+    setPreview(null);
+    setError("");
+    previewApi(draft, { page: 1, pageSize: 10 })
+      .then(setPreview)
       .catch((reason: unknown) => {
-        setResult(reason instanceof Error ? reason.message : "请求失败");
+        setError(reason instanceof Error ? reason.message : "请求失败");
       })
       .finally(() => setTesting(false));
   };
   return (
     <Dialog
       title="高级设置"
+      width={800}
       onClose={onClose}
       footer={
         <>
@@ -113,14 +130,35 @@ function SourceDialog({
             ))}
           </div>
         </SettingRow>
-        <SettingRow label="接口地址" required>
-          <input
+        <SettingRow label="接口" required>
+          <ApiSelect
             className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
-            placeholder="http://"
             value={draft.url}
-            onChange={(event) => update({ url: event.target.value })}
+            method={draft.method}
+            usage={usage}
+            onSelect={(api) =>
+              update(
+                api
+                  ? {
+                      url: api.url,
+                      method: api.method === "POST" ? "POST" : "GET",
+                      listKey: api.listKey,
+                      totalKey: api.totalKey,
+                    }
+                  : { url: "" },
+              )
+            }
           />
         </SettingRow>
+        {draft.url.includes(":") ? (
+          <SettingRow label="接口地址" required>
+            <input
+              className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+              value={draft.url}
+              onChange={(event) => update({ url: event.target.value })}
+            />
+          </SettingRow>
+        ) : null}
         <SettingRow label="列表字段">
           <input
             className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
@@ -137,16 +175,16 @@ function SourceDialog({
             onChange={(event) => update({ totalKey: event.target.value || undefined })}
           />
         </SettingRow>
-        <div className="flex items-center gap-3 pl-[5.5rem]">
+        <div className="flex flex-col gap-3 pl-[5.5rem]">
           <button
             type="button"
-            className="h-8 rounded border border-[#d9d9d9] px-3 text-sm disabled:text-[#bfbfbf]"
+            className="h-8 w-fit rounded border border-[#d9d9d9] px-3 text-sm disabled:text-[#bfbfbf]"
             disabled={!draft.url.trim() || testing}
             onClick={test}
           >
             {testing ? "请求中" : "测试接口"}
           </button>
-          {result ? <span className="text-xs text-[#8c8c8c]">{result}</span> : null}
+          <ApiPreview result={preview} error={error} />
         </div>
       </div>
     </Dialog>
