@@ -81,31 +81,31 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 
 页面服务，NestJS，默认端口 `4300`，数据在 PostgreSQL。
 
-保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里，会话基于 Keycloak。页面和模板的读写会按设计器权限点检查。`/iam` 会先核对当前用户有没有设计器权限，再转发到 `permission-api`。`/apis` 和目录里的业务路径会先核对页面读写权限，再转发到 `admin-api`，供 Studio 选接口和预览。`/runtime/pages` 只返回已发布页面，供管理端渲染。Keycloak 通知退出后，这里的会话立刻失效。接口文档在 `/docs`。
+保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里，会话基于 Keycloak。页面和模板的读写会按设计器权限点检查。`/iam` 会先核对当前用户有没有设计器权限，再转发到 `permission-api`。`/apis` 和目录里的业务路径会先核对页面读写权限，再转发到 `admin-api`，供 Studio 选接口和预览。`/runtime/pages` 只返回已发布页面，供管理端渲染。Keycloak 通知退出后，这里的会话立刻失效。公共规则见 [`apps/page-api/README.md`](./apps/page-api/README.md)，接口文档在 `/docs`。
 
 ### `agent-api`
 
 页面生成服务，基于 [Mastra](https://mastra.ai)，`mastra dev` 默认在 `4111`。
 
-`pageDesignerAgent` 根据自然语言需求和组件目录生成页面 Spec，校验不通过会自动修，对外提供 `POST /pages/generate`。仓库里还留着 Mastra 模板自带的通用 Agent（本地工作区、记忆、定时任务）。运行时数据存在 PostgreSQL 的 `mastra_runtime` schema。
+`pageDesignerAgent` 根据自然语言需求和组件目录生成页面 Spec，校验不通过会自动修。仓库里还留着 Mastra 模板自带的通用 Agent（本地工作区、记忆、定时任务）。运行时数据存在 PostgreSQL 的 `mastra_runtime` schema。公共规则见 [`apps/agent-api/README.md`](./apps/agent-api/README.md)。
 
 ### `permission-api`
 
 设计器权限服务，NestJS，默认端口 `4400`，数据在 PostgreSQL 的 `iam` schema。
 
-管的是「谁能使用 Studio」：用户、内置角色（查看者、编辑者、发布者、管理员）、页面 / 模板 / 生成 / 授权这几类权限点，以及授权和鉴权。Studio 不直连它，由 `page-api` 代理。接口文档在 `/docs`。
+管的是「谁能使用 Studio」：用户、内置角色（查看者、编辑者、发布者、管理员）、页面 / 模板 / 生成 / 授权这几类权限点，以及授权和鉴权。Studio 不直连它，由 `page-api` 代理。公共规则见 [`apps/permission-api/README.md`](./apps/permission-api/README.md)，接口文档在 `/docs`。
 
 ### `client-permission-api`
 
 业务后台权限服务，NestJS，默认端口 `4500`，数据在 PostgreSQL 的 `access` schema。
 
-管的是「登录业务后台之后能做什么」：按租户维护用户、角色、权限点、菜单、权限包，以及当前用户的菜单和鉴权。`admin-web` 不直连它，由 `admin-api` 代理，租户和操作人从登录会话里取。接口文档在 `/docs`。
+管的是「登录业务后台之后能做什么」：按租户维护用户、角色、权限点、菜单、权限包，以及当前用户的菜单和鉴权。`admin-web` 不直连它，由 `admin-api` 代理，租户和操作人从登录会话里取。公共规则见 [`apps/client-permission-api/README.md`](./apps/client-permission-api/README.md)，接口文档在 `/docs`。
 
 ### `admin-api`
 
 业务服务 API，NestJS，默认端口 `4600`。数据在 PostgreSQL 的 `ai_admin_biz`。
 
-给 `admin-web` 做登录、回调、当前用户、当前用户菜单和退出。登录后按这个人已分配角色的租户进入；`/access` 先按权限点检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。业务接口按表手写，例如物料的查询走 `POST /materials/query`，供应中心走 `POST /supplyCenters/query`，增删改默认按 `{ list }` 走对应资源的 `POST`、`PUT`、`DELETE`，物料汇总和复制仍走 `/materials`。`/apis` 列出这些业务接口，供 Studio 选择。Keycloak 通知退出后，这里的会话立刻失效。接口文档在 `/docs`。
+给 `admin-web` 做登录、当前用户、菜单和退出。登录后按这个人已分配角色的租户进入。`/access` 先按权限点检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。业务模块按表手写，列表、批量写入和异步导出遵循同一套约定。`/apis` 从业务控制器收集接口，供 Studio 选择。Keycloak 通知退出后，这里的会话立刻失效。公共规则见 [`apps/admin-api/README.md`](./apps/admin-api/README.md)，接口文档在 `/docs`。
 
 ## 共享包 `packages/`
 

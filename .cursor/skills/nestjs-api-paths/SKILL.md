@@ -38,7 +38,7 @@ export class SupplyCentersController {
 ## 步骤
 
 1. 新增或修改 `@Controller`、`@Get`、`@Post`、`@Put`、`@Patch`、`@Delete` 时，路径段用驼峰
-2. 同步改调用方、代理匹配和 README
+2. 同步改调用方和代理匹配。接口清单以 `/docs` 和 `GET /apis` 为准，README 只保留公共规则，写法见 `markdown-docs`
 3. 运行检查：
 
 ```bash

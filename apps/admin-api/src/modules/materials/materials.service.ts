@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { and, asc, count, eq, inArray, isNull, ne, notInArray, or } from "drizzle-orm";
 import type { ClientSession } from "../../auth/auth.service";
 import { assertDistinctIds } from "../../common/batch-write";
+import { assertExportLimit, buildExportFile, readExportRequest } from "../../common/export-file";
 import { buildListWhere, listFieldColumns, readPage, readUseFieldList, type ListFields } from "../../common/list-query";
 import { DatabaseService } from "../../database/database.service";
 import { mdMaterial } from "../../database/schema";
@@ -76,6 +77,20 @@ export class MaterialsService {
       .limit(pageSize)
       .offset(offset);
     return { list: rows, total: Number(totalRow?.total ?? 0), page, pageSize };
+  }
+
+  async countExport(body: unknown, user: ClientSession) {
+    const { input, request } = readExportRequest(materialListFields, body);
+    const where = and(eq(mdMaterial.tenantId, user.tenantId), buildListWhere(materialListFields, input));
+    const [totalRow] = await this.database.db.select({ total: count() }).from(mdMaterial).where(where);
+    assertExportLimit(Number(totalRow?.total ?? 0));
+    return { request, where };
+  }
+
+  async exportFile(body: unknown, user: ClientSession) {
+    const { request, where } = await this.countExport(body, user);
+    const rows = await this.database.db.select().from(mdMaterial).where(where).orderBy(mdMaterial.id);
+    return buildExportFile(rows as Record<string, unknown>[], request);
   }
 
   /** 搜索栏下拉只要部分字段时，按这些字段去重后再分页。 */

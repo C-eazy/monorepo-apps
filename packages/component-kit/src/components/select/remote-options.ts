@@ -258,6 +258,7 @@ export function useRemoteOptions(
   source: RemoteSource | undefined,
   fallback: FieldOption[] = [],
   search?: RemoteOptionSearch,
+  enabled = true,
 ) {
   const [options, setOptions] = useState(fallback);
   const [loading, setLoading] = useState(false);
@@ -277,6 +278,10 @@ export function useRemoteOptions(
       setOptions(fallback);
       setLoading(false);
       setError("");
+      return;
+    }
+    if (!enabled) {
+      setLoading(false);
       return;
     }
     let cancelled = false;
@@ -309,7 +314,7 @@ export function useRemoteOptions(
     return () => {
       cancelled = true;
     };
-  }, [descriptionKey, keyword, labelKey, listKey, method, paramsKey, searchKeysKey, url, valueKey]);
+  }, [descriptionKey, enabled, keyword, labelKey, listKey, method, paramsKey, searchKeysKey, url, valueKey]);
 
   return { options: url ? options : fallback, loading, error };
 }
@@ -318,6 +323,7 @@ export function usePagedRemoteOptions(
   source: RemoteSource | undefined,
   fallback: FieldOption[] = [],
   search?: RemoteOptionSearch,
+  enabled = true,
 ) {
   const url = source?.url?.trim() ?? "";
   const method = source?.method ?? "";
@@ -365,6 +371,11 @@ export function usePagedRemoteOptions(
       setError("");
       return;
     }
+    if (!enabled) {
+      setLoading(false);
+      setLoadingMore(false);
+      return;
+    }
     const current: RemoteSource = {
       url,
       method: method === "POST" ? "POST" : method === "GET" ? "GET" : undefined,
@@ -398,12 +409,12 @@ export function usePagedRemoteOptions(
         setLoading(false);
         setError(reason instanceof Error ? reason.message : "请求失败");
       });
-  }, [descriptionKey, labelKey, listKey, method, paramsKey, searchKey, searchKeysKey, url, valueKey]);
+  }, [descriptionKey, enabled, labelKey, listKey, method, paramsKey, searchKey, searchKeysKey, url, valueKey]);
 
   const loadMore = () => {
     const current = sourceRef.current;
     const requestUrl = current?.url?.trim() ?? "";
-    if (!requestUrl || !hasMoreRef.current || inflight.current) {
+    if (!enabled || !requestUrl || !hasMoreRef.current || inflight.current) {
       return;
     }
     const currentGeneration = generation.current;

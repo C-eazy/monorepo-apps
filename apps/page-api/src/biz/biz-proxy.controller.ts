@@ -1,4 +1,5 @@
 import type { Session } from "@ai-admin/auth-kit";
+import { Readable } from "node:stream";
 import { All, Body, Controller, Get, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiBody, ApiCookieAuth, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
@@ -39,7 +40,7 @@ export class BizProxyController {
   @ApiCookieAuth("ai_admin_studio_session")
   @ApiOperation({
     summary: "转发业务接口到 admin-api",
-    description: "目录里的业务路径转到 admin-api。GET 和 POST /query 需要 page.read，其他写操作需要 page.write。没有对应路由的请求返回 404。",
+    description: "目录里的业务路径转到 admin-api。GET、POST /query、POST /export 和 POST /exportJobs/upload 需要 page.read，其他写操作需要 page.write。没有对应路由的请求返回 404。导出任务的 SSE、附件上传和文件下载按原样转发。",
   })
   @ApiParam({ name: "path", description: "业务路径，例如 materials 或 materials/1" })
   @ApiBody({ required: false, schema: { type: "object", additionalProperties: true } })
@@ -60,21 +61,60 @@ export class BizProxyController {
       res.status(401).json(apiEnvelope(req, res, 401, "未登录", null));
       return;
     }
-    const write = req.method !== "GET" && req.method !== "HEAD" && !/\/query\/?$/.test(req.path);
+    const write = req.method !== "GET" && req.method !== "HEAD" && !/\/(query|export|upload)\/?$/.test(req.path);
     if (!(await this.auth.can(session.sub, write ? "page.write" : "page.read"))) {
       res.status(403).json(apiEnvelope(req, res, 403, write ? "没有维护页面的权限" : "没有查看页面的权限", null));
       return;
     }
-    const payload = req.method === "GET" || req.method === "HEAD" ? undefined : body;
+    const incomingType = String(req.headers["content-type"] ?? "");
+    const multipart = req.method !== "GET" && req.method !== "HEAD" && incomingType.includes("multipart/form-data");
+    const payload = req.method === "GET" || req.method === "HEAD" || multipart ? undefined : body;
+    const rawBody = multipart ? await readRawBody(req) : undefined;
     const response = await fetch(`${this.adminApi}${req.originalUrl}`, {
       method: req.method,
       headers: {
         "x-studio-proxy": this.proxyToken,
         "x-studio-sub": session.sub,
-        ...(payload === undefined ? {} : { "content-type": "application/json" }),
+        ...(multipart ? { "content-type": incomingType } : payload === undefined ? {} : { "content-type": "application/json" }),
       },
-      body: payload === undefined ? undefined : JSON.stringify(payload),
+      body: rawBody ?? (payload === undefined ? undefined : JSON.stringify(payload)),
     });
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("text/event-stream")) {
+      res.status(response.status);
+      res.setHeader("Content-Type", contentType);
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders();
+      if (!response.body) {
+        res.end();
+        return;
+      }
+      const stream = Readable.fromWeb(response.body as import("node:stream/web").ReadableStream);
+      const stop = () => {
+        if (!stream.destroyed) {
+          stream.destroy();
+        }
+      };
+      res.on("close", stop);
+      stream.on("error", stop);
+      stream.pipe(res);
+      return;
+    }
+    if (!contentType.includes("application/json")) {
+      res.status(response.status);
+      const disposition = response.headers.get("content-disposition");
+      if (contentType) {
+        res.setHeader("Content-Type", contentType);
+      }
+      if (disposition) {
+        res.setHeader("Content-Disposition", disposition);
+      }
+      const buffer = Buffer.from(await response.arrayBuffer());
+      res.send(buffer);
+      return;
+    }
     const result = await response.json().catch(() => null);
     res.status(response.status).json(result);
   }
@@ -87,4 +127,12 @@ export class BizProxyController {
     }
     return body.data;
   }
+}
+
+async function readRawBody(req: Request) {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
 }

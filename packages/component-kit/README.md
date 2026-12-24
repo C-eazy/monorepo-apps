@@ -29,14 +29,14 @@ pnpm dev:storybook
 | `SchemaPage` | `JsonRenderPage` 的原有入口，同样按 Spec 渲染整页 |
 | `PageRuntime` | 事件流、弹窗、表单的运行时 |
 | `Form` | 按表单规格渲染字段 |
-| `Table` | 按表格规格渲染 VTable |
+| `Table` | 按表格规格渲染 VTable。行内编辑改过的单元格左上角显示红色角标。默认多选，改动的行和新增的行自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分。保存优先走表格配置的新增、修改接口，没配时按列表地址去掉 `/query` 后分别 POST、PUT，成功后刷新列表。删除配了删除接口时提交已落库行，没配时只删本地行。点导出打开通用弹窗，可选字段。勾选行和当前页在浏览器生成文件后上传到我的导出，再本地下载。全部数据优先走配置的导出接口，没配时按列表地址拼 `/export`，等 SSE 通知后再下载 |
 | `SearchBar` | 搜索栏 |
 | `Gantt` | 甘特图 |
 | `Dialog` | 弹窗 |
 
 表单的值不会自己提交。事件里用「填充表单」写入行数据，用「校验表单」取出填好的数据，再接到「请求」。
 
-选择类字段的远程选项走 `optionsSource`：`url`、`method`、`listKey`、`valueKey`、`labelKey`、`descriptionKey`、`searchKeys`、`params`。`params` 会随请求发出，可写 `useFieldList`、筛选条件和 `pageSize`。`searchKeys` 声明可搜索的请求参数。`Select` 搜索时把关键字写到与 `labelKey` 相同的参数，一次取出当前返回的列表，未写 `pageSize` 时按 100 条请求。`ResizeSelect` 会带上 `page`、`pageSize` 按页请求，每页 10 条，面板列表滚到底再加载下一页；名称搜索、描述搜索分别写到与 `labelKey`、`descriptionKey` 相同的参数。未填 `searchKeys` 时用 `labelKey`、`descriptionKey`。物料列表可配成 `["material","materialDesc"]`，接口按文本模糊匹配。
+选择类字段的远程选项走 `optionsSource`：`url`、`method`、`listKey`、`valueKey`、`labelKey`、`descriptionKey`、`searchKeys`、`params`。`params` 会随请求发出，可写 `useFieldList`、筛选条件和 `pageSize`。`searchKeys` 声明可搜索的请求参数。打开下拉时才请求远程选项。`Select` 搜索时把关键字写到与 `labelKey` 相同的参数，一次取出当前返回的列表，未写 `pageSize` 时按 100 条请求。`ResizeSelect` 会带上 `page`、`pageSize` 按页请求，每页 10 条，面板列表滚到底再加载下一页；名称搜索、描述搜索分别写到与 `labelKey`、`descriptionKey` 相同的参数。未填 `searchKeys` 时用 `labelKey`、`descriptionKey`。物料列表可配成 `["material","materialDesc"]`，接口按文本模糊匹配。
 
 搜索栏和表单里的选择、双列用 `outputKey` 作为提交参数名。单选默认字段名，多选默认字段名加 `List`，例如字段名 `material` 多选时提交 `materialList`。表单回填仍按字段名取值。表格列继续用 `dataIndex` 读写行数据。
 

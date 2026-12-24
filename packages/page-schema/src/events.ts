@@ -124,6 +124,62 @@ export const actionCatalog = [
     fields: [{ name: "form", label: "表单", kind: "string" }],
     outputs: ["成功", "失败"] as const,
   },
+  {
+    name: "validateTable",
+    label: "校验表格",
+    description: "按列上的必填规则校验表格当前行。通过时出参是当前列表，连到「请求」的数据入参；没通过走失败",
+    fields: [{ name: "table", label: "表格", kind: "string" }],
+    outputs: ["成功", "失败"] as const,
+  },
+  {
+    name: "writeRow",
+    label: "写入当前行",
+    description: "把字段写回表格当前行。数据是对象，键是列字段。主键留空就用这次事件的当前行。程序写回不会再触发单元格改完",
+    fields: [
+      { name: "table", label: "表格", kind: "string" },
+      { name: "data", label: "数据", kind: "string" },
+      { name: "key", label: "主键", kind: "string", optional: true },
+    ],
+    outputs: ["result"] as const,
+  },
+  {
+    name: "addRow",
+    label: "新增行",
+    description: "往表格新增一行。行内编辑打开时直接插入并标成新增行；关掉行内编辑时打开弹窗填写。数据是对象，键是列字段。树表可在数据里带上级字段，新行会挂到对应节点下",
+    fields: [
+      { name: "table", label: "表格", kind: "string" },
+      { name: "data", label: "数据", kind: "string", optional: true },
+    ],
+    outputs: ["result"] as const,
+  },
+  {
+    name: "deleteRow",
+    label: "删除行",
+    description: "删除表格当前勾选的行。没有勾选时失败。树表会连同下级一起删掉。表格配了删除接口时，已落库的行会提交到该接口，成功后刷新列表",
+    fields: [{ name: "table", label: "表格", kind: "string" }],
+    outputs: ["result"] as const,
+  },
+  {
+    name: "exportTable",
+    label: "导出表格",
+    description: "打开导出弹窗。可选择字段，并导出勾选行、当前页或当前筛选下的全部数据。全部数据走异步导出，完成后自动下载",
+    fields: [{ name: "table", label: "表格", kind: "string" }],
+    outputs: ["result"] as const,
+  },
+  {
+    name: "importTable",
+    label: "导入表格",
+    description: "选择 CSV 文件，按表头匹配列标题或字段名后插入表格",
+    fields: [{ name: "table", label: "表格", kind: "string" }],
+    outputs: ["成功", "失败"] as const,
+  },
+  {
+    name: "saveTable",
+    label: "保存表格",
+    description: "保存勾选行里已修改的部分。没勾选行或勾选行没改动时提示，不发请求；表格不开选择列时保存全部已修改的行。按列上的必填规则校验后，新增行走表格的新增接口，修改行走修改接口；没配时按列表地址去掉 /query 后分别 POST、PUT。成功后刷新表格并清除修改标记",
+    fields: [{ name: "table", label: "表格", kind: "string" }],
+    outputs: ["成功", "失败"] as const,
+  },
 ] as const satisfies readonly {
   name: string;
   label: string;

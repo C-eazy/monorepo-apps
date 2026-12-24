@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
   actionCatalog,
+  ConditionSchema,
   EventBindingSchema,
   EventFlowSchema,
   validateEventSpec,
+  type Condition,
 } from "./events";
 
 export const componentTypes = [
@@ -18,6 +20,7 @@ export const componentTypes = [
   "Service",
   "Heading",
   "Button",
+  "Toolbar",
   "SearchBar",
   "Form",
   "Table",
@@ -91,6 +94,18 @@ export const PageSourceSchema = z.object({
   totalKey: z.string().optional(),
 });
 
+export const WriteSourceSchema = z.object({
+  url: z.string(),
+  method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).optional(),
+});
+
+export const TableApisSchema = z.object({
+  create: WriteSourceSchema.optional(),
+  update: WriteSourceSchema.optional(),
+  remove: WriteSourceSchema.optional(),
+  export: WriteSourceSchema.optional(),
+});
+
 export const PageStateSchema = z.record(z.string(), z.unknown());
 
 export const StackPropsSchema = z.object({
@@ -138,6 +153,12 @@ export const ButtonPropsSchema = z.object({
   title: z.string(),
   description: z.string(),
   action: z.string(),
+  variant: z.enum(["primary", "default", "link"]).optional(),
+});
+
+export const ToolbarPropsSchema = z.object({
+  align: z.enum(["start", "center", "end"]).default("start"),
+  gap: z.number().int().nonnegative().default(8),
 });
 
 export const SearchFieldSchema = z.preprocess(
@@ -219,6 +240,8 @@ export const FormPropsSchema = z.object({
   fields: z.array(FormFieldSchema),
 });
 
+export type ColumnRule = boolean | string | Condition | Condition[];
+
 export type TableColumn = {
   title: string;
   dataIndex: string;
@@ -245,8 +268,17 @@ export type TableColumn = {
   filterable?: boolean;
   merge?: boolean;
   formatter?: string;
+  required?: ColumnRule;
+  editable?: ColumnRule;
   children?: TableColumn[];
 };
+
+export const ColumnRuleSchema: z.ZodType<ColumnRule> = z.union([
+  z.boolean(),
+  z.string(),
+  ConditionSchema,
+  z.array(ConditionSchema),
+]);
 
 export const TableColumnSchema: z.ZodType<TableColumn> = z.lazy(() =>
   z.preprocess(withOptionsSource, z.object({
@@ -278,6 +310,8 @@ export const TableColumnSchema: z.ZodType<TableColumn> = z.lazy(() =>
     filterable: z.boolean().optional(),
     merge: z.boolean().optional(),
     formatter: z.string().optional(),
+    required: ColumnRuleSchema.optional(),
+    editable: ColumnRuleSchema.optional(),
     children: z.array(TableColumnSchema).optional(),
   })),
 );
@@ -288,14 +322,17 @@ export const TablePropsSchema = z.object({
   columns: z.array(TableColumnSchema),
   pagination: z.boolean(),
   showHeader: z.boolean().default(true),
-  rowSelection: z.enum(["none", "checkbox", "radio"]).default("none"),
+  rowSelection: z.enum(["none", "checkbox", "radio"]).default("checkbox"),
   mergeFields: z.array(z.string()).optional(),
   merge: z.union([z.array(z.string()), z.string()]).optional(),
   showIndex: z.boolean().optional(),
   showSummary: z.boolean().optional(),
   height: z.number().int().min(160).max(800).optional(),
   hoverColor: z.string().optional(),
+  rowKey: z.string().optional(),
+  inlineEdit: z.boolean().default(true),
   source: PageSourceSchema.optional(),
+  apis: TableApisSchema.optional(),
 });
 
 export const TreeTablePropsSchema = TablePropsSchema.extend({
@@ -396,6 +433,13 @@ const ButtonElementSchema = z.object({
   children: z.array(z.string()).default([]),
 });
 
+const ToolbarElementSchema = z.object({
+  id: z.string().min(1),
+  type: z.literal("Toolbar"),
+  props: ToolbarPropsSchema,
+  children: z.array(z.string()).default([]),
+});
+
 const SearchBarElementSchema = z.object({
   id: z.string().min(1),
   type: z.literal("SearchBar"),
@@ -443,6 +487,7 @@ export const ElementSchema = z.discriminatedUnion("type", [
   ServiceElementSchema,
   HeadingElementSchema,
   ButtonElementSchema,
+  ToolbarElementSchema,
   SearchBarElementSchema,
   FormElementSchema,
   TableElementSchema,
@@ -559,13 +604,19 @@ const componentDefinitions = [
   {
     type: "Button" as const,
     grain: "block" as const,
-    description: "操作按钮。title 是按钮文字，description 是说明，action 是动作标识。",
+    description: "操作按钮。title 是按钮文字，description 是说明，action 是动作标识。variant 为 primary、default 或 link。未填时，新增用主按钮，删除、导入、导出、保存用次按钮。表格工具栏里未绑点击事件时，add、remove、import、export、save 会走表格默认行为。保存用表格上的新增、修改接口，删除和导出用表格上对应的接口。",
     schema: ButtonElementSchema,
+  },
+  {
+    type: "Toolbar" as const,
+    grain: "layout" as const,
+    description: "表格工具栏。放在表格或树表格里，显示在标题行左侧。子节点只能是按钮。默认按钮是新增、删除、导入、导出、保存。align 是对齐，gap 是间距。",
+    schema: ToolbarElementSchema,
   },
   {
     type: "SearchBar" as const,
     grain: "block" as const,
-    description: "搜索栏。字段可以是输入、选择、双列选择或日期。选择可多选，optionsSource 可接远程选项，params 可带 useFieldList、pageSize 和固定条件。searchKeys 声明可搜索的请求参数，选择和双列搜索时会把关键字写到这些参数上。outputKey 是查询时提交的参数名，单选默认用字段名，多选默认用字段名加 List。双列选择的远程选项按页加载，每页 10 条，滚动到底加载下一页。日期可以是单日、范围、月份或日期时间。layout 为 inline 时标签和控件在同一行，四种字段都支持，查询和重置在搜索栏右侧；为 vertical 时标签在控件上方。",
+    description: "搜索栏。字段可以是输入、选择、双列选择或日期。选择可多选，optionsSource 可接远程选项，打开下拉时才请求，params 可带 useFieldList、pageSize 和固定条件。searchKeys 声明可搜索的请求参数，选择和双列搜索时会把关键字写到这些参数上。outputKey 是查询时提交的参数名，单选默认用字段名，多选默认用字段名加 List。双列选择的远程选项按页加载，每页 10 条，滚动到底加载下一页。日期可以是单日、范围、月份或日期时间。layout 为 inline 时标签和控件在同一行，四种字段都支持，查询和重置在搜索栏右侧；为 vertical 时标签在控件上方。",
     schema: SearchBarElementSchema,
   },
   {
@@ -578,14 +629,14 @@ const componentDefinitions = [
   {
     type: "Table" as const,
     grain: "block" as const,
-    description: "画布表格。source 是这张表自己的列表接口，查询、翻页和刷新都请求它，不使用页面公共数据源。列组件与搜索栏相同：输入、选择、双列选择、日期，也可以是文本、链接、标签、按钮、开关。widget 为 group 且带 children 时形成复合表头。选择和双列可用列上的 optionsSource 调远程选项。列可打开表头筛选。formatter 格式化单元格：date、datetime、number、percent，或函数 (value, row, page) => ...。page.state 是页面状态，按名称读取，page.data 是当前数据源的对象结果，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是这张表的数据源。page.sources 里页面和区域数据源带 data，表格数据源带 records。mergeFields 只列出允许合并的列，不会因为单元格显示值相同就合并。merge 是合并键，可以是字符串数组，表示行上的锚点字段，相邻行这些字段的值都相同且不为空才合并；也可以是函数 (row, field) => [...]，必须返回数组，相邻行返回的数组相同才合并。",
+    description: "画布表格。source 是这张表自己的列表接口，查询、翻页和刷新都请求它，不使用页面公共数据源。apis.create、apis.update、apis.remove、apis.export 分别是新增、修改、删除、导出接口。列组件与搜索栏相同：输入、选择、双列选择、日期，也可以是文本、链接、标签、按钮、开关。widget 为 group 且带 children 时形成复合表头。选择和双列可用列上的 optionsSource 调远程选项。列可打开表头筛选。formatter 格式化单元格：date、datetime、number、percent，或函数 (value, row, page) => ...。page.state 是页面状态，按名称读取，page.data 是当前数据源的对象结果，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是这张表的数据源。page.sources 里页面和区域数据源带 data，表格数据源带 records。mergeFields 只列出允许合并的列，不会因为单元格显示值相同就合并。merge 是合并键，可以是字符串数组，表示行上的锚点字段，相邻行这些字段的值都相同且不为空才合并；也可以是函数 (row, field) => [...]，必须返回数组，相邻行返回的数组相同才合并。inlineEdit 默认打开，输入、选择、日期列可直接改单元格，editable 再按行收窄。关掉 inlineEdit 后单元格只读，「新增行」会打开弹窗填写。required 和 editable 可以是开关、条件，或函数 (row, page) => boolean。条件按当前行计算，路径可以是行字段、$isNew，或 page.state 下的页面状态。rowKey 是行主键，默认 id；主键为空或 $isNew 为 true 时视为新增行。单元格改完会触发 change，联动写在事件里，用「写入当前行」回写其他列。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分；没勾选或勾选行没改动时提示，不发请求。rowSelection 为 none 时保存全部已修改的行。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。请求体是 { list }。删除配了 apis.remove 时提交已落库行的 id，没配时只删本地行。导出全部数据时优先用 apis.export，没配时按列表地址拼 /export。保存前用「校验表格」检查必填。工具栏放在表格里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。",
     schema: TableElementSchema,
   },
   {
     type: "TreeTable" as const,
     grain: "block" as const,
     description:
-      "树表格。source 是列表接口。treeField 是显示展开箭头的列。接口返回平铺记录时，用 nodeKey 作为节点字段，parentField 作为上级字段，组件会把下级收进 childrenKey，默认 children。接口已经返回 children 时，parentField 留空。树表会按页把列表取全，默认不分页。列配置与表格相同。",
+      "树表格。source 是列表接口。apis.create、apis.update、apis.remove、apis.export 分别是新增、修改、删除、导出接口。treeField 是显示展开箭头的列。接口返回平铺记录时，用 nodeKey 作为节点字段，parentField 作为上级字段，组件会把下级收进 childrenKey，默认 children。接口已经返回 children 时，parentField 留空。树表会按页把列表取全，默认不分页。列配置与表格相同，inlineEdit 默认打开。关掉后单元格只读，「新增行」打开弹窗填写。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。删除配了 apis.remove 时提交已落库行及其下级的 id。工具栏放在树表里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。新增时数据里带上级字段，新行会挂到对应节点下。",
     schema: TreeTableElementSchema,
   },
   {
@@ -608,6 +659,7 @@ export interface JsonSchema {
   properties?: Record<string, JsonSchema>;
   required?: string[];
   items?: JsonSchema;
+  anyOf?: JsonSchema[];
   additionalProperties?: boolean;
   description?: string;
   default?: unknown;
@@ -632,6 +684,8 @@ export type SearchFieldType = z.infer<typeof SearchFieldTypeSchema>;
 export type FieldOption = z.infer<typeof FieldOptionSchema>;
 export type RemoteSource = z.infer<typeof RemoteSourceSchema>;
 export type PageSource = z.infer<typeof PageSourceSchema>;
+export type WriteSource = z.infer<typeof WriteSourceSchema>;
+export type TableApis = z.infer<typeof TableApisSchema>;
 export type PageState = z.infer<typeof PageStateSchema>;
 export type SearchField = z.infer<typeof SearchFieldSchema>;
 export type StackProps = z.infer<typeof StackPropsSchema>;
@@ -643,6 +697,7 @@ export type TabsProps = z.infer<typeof TabsPropsSchema>;
 export type TabProps = z.infer<typeof TabPropsSchema>;
 export type HeadingProps = z.infer<typeof HeadingPropsSchema>;
 export type ButtonProps = z.infer<typeof ButtonPropsSchema>;
+export type ToolbarProps = z.infer<typeof ToolbarPropsSchema>;
 export type SearchBarProps = z.infer<typeof SearchBarPropsSchema>;
 export type FormFieldType = z.infer<typeof FormFieldTypeSchema>;
 export type FormField = z.infer<typeof FormFieldSchema>;
@@ -682,7 +737,7 @@ export const specJsonSchema = z.toJSONSchema(
 
 export const catalogDocument = {
   catalogId: "ai-admin.components",
-  version: "2.43.0",
+  version: "2.53.0",
   jsonSchema: "https://json-schema.org/draft/2020-12/schema",
   components: componentCatalog,
   actions: actionCatalog,
@@ -732,6 +787,13 @@ export function createElement(type: ComponentType, id: string): SpecElement {
         props: { title: "新按钮", description: "", action: "custom" },
         children: [],
       };
+    case "Toolbar":
+      return {
+        id,
+        type,
+        props: { align: "start", gap: 8 },
+        children: [],
+      };
     case "SearchBar":
       return {
         id,
@@ -766,10 +828,11 @@ export function createElement(type: ComponentType, id: string): SpecElement {
         props: {
           title: "列表",
           description: "",
-          columns: [{ title: "名称", dataIndex: "name", sortable: true }],
+          columns: [{ title: "名称", dataIndex: "name", sortable: true, widget: "input" }],
           pagination: true,
           showHeader: true,
-          rowSelection: "none",
+          rowSelection: "checkbox",
+          inlineEdit: true,
         },
         children: [],
       };
@@ -780,14 +843,15 @@ export function createElement(type: ComponentType, id: string): SpecElement {
         props: {
           title: "树表",
           description: "",
-          columns: [{ title: "名称", dataIndex: "name" }],
+          columns: [{ title: "名称", dataIndex: "name", widget: "input" }],
           pagination: false,
           showHeader: true,
-          rowSelection: "none",
+          rowSelection: "checkbox",
           treeField: "name",
           nodeKey: "id",
           parentField: "",
           childrenKey: "children",
+          inlineEdit: true,
         },
         children: [],
       };
@@ -841,7 +905,9 @@ if (!parsedSample.success) {
   throw new Error("组件默认值不符合 Spec");
 }
 
-export const layoutTypes = ["Stack", "Row", "Column", "Grid", "Card", "Dialog", "Tabs", "Tab", "Service"] as const;
+export const layoutTypes = ["Stack", "Row", "Column", "Grid", "Card", "Dialog", "Tabs", "Tab", "Service", "Toolbar"] as const;
+
+export const containerTypes = [...layoutTypes, "Table", "TreeTable"] as const;
 
 export function isLayoutElement(
   element: SpecElement,
@@ -849,9 +915,34 @@ export function isLayoutElement(
   return (layoutTypes as readonly string[]).includes(element.type);
 }
 
+export function isContainerElement(
+  element: SpecElement,
+): element is Extract<SpecElement, { type: (typeof containerTypes)[number] }> {
+  return (containerTypes as readonly string[]).includes(element.type);
+}
+
 export function readChildren(element: SpecElement | null | undefined) {
-  if (!element || !isLayoutElement(element)) {
+  if (!element || !isContainerElement(element)) {
     return null;
   }
   return element.children;
+}
+
+export function canPlace(parent: SpecElement, childType: ComponentType) {
+  if (parent.type === "Toolbar") {
+    return childType === "Button";
+  }
+  if (parent.type === "Table" || parent.type === "TreeTable") {
+    return childType === "Toolbar";
+  }
+  if (childType === "Toolbar") {
+    return false;
+  }
+  if (childType === "Tab") {
+    return parent.type === "Tabs";
+  }
+  if (parent.type === "Tabs") {
+    return false;
+  }
+  return isLayoutElement(parent);
 }

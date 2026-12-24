@@ -1,14 +1,52 @@
 import type { FieldOption, TableColumn, TableProps } from "@ai-admin/page-schema";
+import { FormDialog } from "../dialog/FormDialog";
+import { ExportDialog } from "./ExportDialog";
+import {
+  buildExportBlob,
+  configuredExportUrlOf,
+  downloadBackendExport,
+  downloadBlob,
+  exportableColumns,
+  exportJobsUrlOf,
+  exportResourceOf,
+  fileNameWithExt,
+  uploadExportJobFile,
+  type ExportDialogValues,
+} from "./export-file";
+import { useFeedback } from "../feedback/feedback";
 import type { ColumnsDefine, ListTable as ListTableInstance } from "@visactor/vtable";
 import { ListTable } from "@visactor/react-vtable";
 import { FilterPlugin } from "@visactor/vtable-plugins";
 import { Button, Checkbox, Empty, Flex, Pagination, Popover, Select, Spin, Typography } from "antd";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createCanvasTableTheme } from "./canvas-table-theme";
 import { usePageDataContext, usePageState } from "../page/page-data";
 import { createCustomMergeCell, leafColumns, mapColumns, parseCellNumber, summaryFieldValue, withSummary } from "./canvas-table-columns";
 import { cellWidget } from "./cell-widgets";
+import {
+  cloneTableRecords,
+  collectDirtyRows,
+  createTableRow,
+  findTableRecord,
+  flattenTableRecords,
+  insertTableRecord,
+  isColumnEditable,
+  isDirtyCell,
+  patchTableRecords,
+  removeTableRecords,
+  tableFormFields,
+  tableRowKey,
+  validateTableRecords,
+} from "./column-rules";
 import { loadRemoteOptions } from "../select/remote-options";
+import {
+  collectRemoveRows,
+  persistTableDelete,
+  persistTableRows,
+  persistedRemoveIds,
+  splitSaveRows,
+} from "./table-save";
+import { useTables } from "../page/table-state";
 
 type Summary = {
   visible: boolean;
@@ -18,6 +56,122 @@ type Summary = {
 };
 
 const hiddenSummary: Summary = { visible: false, count: 0, sum: 0, avg: 0 };
+
+function sameSelectedRecord(
+  record: Record<string, unknown>,
+  target: Record<string, unknown>,
+  rowKey: string,
+) {
+  if (record === target) {
+    return true;
+  }
+  if (record.$tempId != null && record.$tempId !== "" && record.$tempId === target.$tempId) {
+    return true;
+  }
+  const key = target[rowKey];
+  if (key != null && key !== "" && String(record[rowKey] ?? "") === String(key)) {
+    return true;
+  }
+  const recordKey = record[rowKey];
+  if ((recordKey == null || recordKey === "") && (key == null || key === "") && !record.$tempId && !target.$tempId) {
+    return JSON.stringify(record) === JSON.stringify(target);
+  }
+  return false;
+}
+
+function parseCsv(text: string) {
+  const source = text.replace(/^\uFEFF/, "");
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (quoted) {
+      if (char === '"') {
+        if (source[index + 1] === '"') {
+          cell += '"';
+          index += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        cell += char;
+      }
+      continue;
+    }
+    if (char === '"') {
+      quoted = true;
+      continue;
+    }
+    if (char === ",") {
+      row.push(cell);
+      cell = "";
+      continue;
+    }
+    if (char === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+      continue;
+    }
+    if (char !== "\r") {
+      cell += char;
+    }
+  }
+  if (cell || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter((item) => item.some((value) => value.trim() !== ""));
+}
+
+function pickCsvText() {
+  return new Promise<string | null>((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".csv,text/csv";
+    input.style.display = "none";
+    const finish = (file: File | null) => {
+      input.remove();
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      file.text().then(resolve, reject);
+    };
+    input.addEventListener("change", () => finish(input.files?.[0] ?? null));
+    input.addEventListener("cancel", () => finish(null));
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+function rowsFromCsv(text: string, columns: TableColumn[]) {
+  const parsed = parseCsv(text);
+  if (parsed.length < 2) {
+    throw new Error("导入文件没有数据行");
+  }
+  const leaves = columns.filter((column) => column.widget !== "button" && column.widget !== "group" && column.dataIndex);
+  const headers = parsed[0].map((item) => item.trim());
+  const fields = headers.map((header) => {
+    const matched = leaves.find((column) => column.title === header || column.dataIndex === header);
+    return matched?.dataIndex ?? "";
+  });
+  if (fields.every((field) => !field)) {
+    throw new Error("导入文件的表头和表格列对不上");
+  }
+  return parsed.slice(1).map((cells) => {
+    const patch: Record<string, unknown> = {};
+    fields.forEach((field, index) => {
+      if (field) {
+        patch[field] = cells[index] ?? "";
+      }
+    });
+    return patch;
+  });
+}
 
 function visibleColumns(columns: TableColumn[], hidden: Set<string>): TableColumn[] {
   return columns.flatMap((column) => {
@@ -78,6 +232,7 @@ function summarizeCells(
 }
 
 export function Table({
+  id,
   props,
   records = [],
   total,
@@ -91,11 +246,21 @@ export function Table({
   onColumnResize,
   onCellClick,
   onCellDblClick,
+  onCellChange,
   treeField,
+  rowKey,
+  childrenKey,
+  parentField,
+  toolbar,
 }: {
+  id?: string;
   props: TableProps;
   records?: Record<string, unknown>[];
   treeField?: string;
+  rowKey?: string;
+  childrenKey?: string;
+  parentField?: string;
+  toolbar?: ReactNode;
   total?: number;
   page?: number;
   pageSize?: number;
@@ -107,13 +272,103 @@ export function Table({
   onColumnResize?: (field: string, width: number) => void;
   onCellClick?: (args: { field: string; row: number; value: unknown; record?: Record<string, unknown> }) => void;
   onCellDblClick?: (args: { field: string; row: number; value: unknown; record?: Record<string, unknown> }) => void;
+  onCellChange?: (args: {
+    field: string;
+    row: number;
+    value: unknown;
+    previous: unknown;
+    record?: Record<string, unknown>;
+  }) => void;
 }) {
   const data = usePageDataContext();
   const state = usePageState();
+  const tables = useTables();
+  const feedback = useFeedback();
+  const resolvedRowKey = tableRowKey(rowKey ?? props.rowKey);
+  const resolvedChildrenKey = childrenKey?.trim() || "children";
+  const recordsKey = JSON.stringify(records, (key, value) => (key === "hierarchyState" ? undefined : value));
+  const [innerRecords, setInnerRecords] = useState(() => cloneTableRecords(records));
+  const recordsRef = useRef(innerRecords);
+  recordsRef.current = innerRecords;
+  const baselineRef = useRef(cloneTableRecords(records));
+  const localMutationRef = useRef(0);
+  const seenLocalMutationRef = useRef(0);
+  const appliedRecordsKeyRef = useRef<string | null>(null);
+  const [dirtyEpoch, setDirtyEpoch] = useState(0);
+  const markLocalMutation = () => {
+    localMutationRef.current += 1;
+  };
+  const commitBaseline = (next: Record<string, unknown>[]) => {
+    baselineRef.current = cloneTableRecords(next);
+    setDirtyEpoch((value) => value + 1);
+  };
+  useEffect(() => {
+    setInnerRecords(cloneTableRecords(records));
+  }, [recordsKey]);
+  useEffect(() => {
+    if (appliedRecordsKeyRef.current === recordsKey) {
+      return;
+    }
+    appliedRecordsKeyRef.current = recordsKey;
+    if (localMutationRef.current !== seenLocalMutationRef.current) {
+      seenLocalMutationRef.current = localMutationRef.current;
+      return;
+    }
+    baselineRef.current = cloneTableRecords(records);
+    setDirtyEpoch((value) => value + 1);
+  }, [recordsKey]);
+  const rowSelection = props.rowSelection ?? "checkbox";
+  const [selectedRows, setSelectedRows] = useState<Record<string, unknown>[]>([]);
+  const selectedRef = useRef(selectedRows);
+  selectedRef.current = selectedRows;
+  const selectRow = (row: Record<string, unknown>) => {
+    const mode = propsRef.current.rowSelection ?? "checkbox";
+    if (mode === "radio") {
+      setSelectedRows([row]);
+    } else if (mode === "checkbox") {
+      setSelectedRows((current) => [
+        ...current.filter((item) => !sameSelectedRecord(row, item, resolvedRowKey)),
+        row,
+      ]);
+    }
+  };
+  useEffect(() => {
+    const live = flattenTableRecords(innerRecords, resolvedChildrenKey);
+    setSelectedRows((current) =>
+      current.filter((item) => live.some((record) => sameSelectedRecord(record, item, resolvedRowKey))),
+    );
+  }, [innerRecords, resolvedChildrenKey, resolvedRowKey]);
   const formatterPage = useMemo(
-    () => ({ state, records, total: total ?? records.length, query: data.query, source: data.source }),
-    [data.query, data.source, records, state, total],
+    () => ({ state, records: innerRecords, total: total ?? innerRecords.length, query: data.query, source: data.source }),
+    [data.query, data.source, innerRecords, state, total],
   );
+  const [contextRow, setContextRow] = useState<Record<string, unknown> | undefined>();
+  const [dialogPatch, setDialogPatch] = useState<Record<string, unknown> | null>(null);
+  const inlineEdit = props.inlineEdit !== false;
+  const ruleView = useMemo(
+    () => ({
+      page: formatterPage,
+      records: innerRecords,
+      contextRow,
+      rowKey: resolvedRowKey,
+      inlineEdit,
+      dirtyEpoch,
+      isDirtyCell: (record: Record<string, unknown> | undefined, field: string) =>
+        isDirtyCell(record, field, baselineRef.current, resolvedRowKey, resolvedChildrenKey),
+    }),
+    [contextRow, dirtyEpoch, formatterPage, inlineEdit, innerRecords, resolvedChildrenKey, resolvedRowKey],
+  );
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const pageRef = useRef(formatterPage);
+  pageRef.current = formatterPage;
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
+  const feedbackRef = useRef(feedback);
+  feedbackRef.current = feedback;
+  const silentChangeRef = useRef(false);
   const [innerPage, setInnerPage] = useState(pageProp ?? 1);
   const [innerPageSize, setInnerPageSize] = useState(pageSizeProp ?? 10);
   const page = pageProp ?? innerPage;
@@ -124,6 +379,9 @@ export function Table({
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [fullHeight, setFullHeight] = useState(0);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportWait = useRef<{ resolve: (value: { count: number }) => void } | null>(null);
   const tableRef = useRef<ListTableInstance | null>(null);
   const height = fullscreen ? fullHeight : (props.height ?? 320);
   const filterPlugin = useMemo(
@@ -211,13 +469,13 @@ export function Table({
     () => visibleColumns(columns, new Set(hiddenFields)),
     [columns, hiddenFields],
   );
-  const tableRecords = useMemo(
-    () => (props.showSummary ? withSummary(shownColumns, records) : records),
-    [props.showSummary, records, shownColumns],
-  );
+  const tableRecords = useMemo(() => {
+    const cloned = cloneTableRecords(innerRecords);
+    return props.showSummary ? withSummary(shownColumns, cloned) : cloned;
+  }, [innerRecords, props.showSummary, shownColumns]);
   const option = useMemo(() => {
     const rowMerge = props.merge;
-    const layout = mapColumns(shownColumns, props.rowSelection, props.mergeFields, formatterPage, rowMerge);
+    const layout = mapColumns(shownColumns, rowSelection, props.mergeFields, formatterPage, rowMerge, ruleView);
     const columns = treeField
       ? layout.columns.map((column) => (column.field === treeField ? { ...column, tree: true } : column))
       : layout.columns;
@@ -228,7 +486,7 @@ export function Table({
       rightFrozenColCount: layout.rightFrozenColCount,
       records: tableRecords,
       showHeader: props.showHeader !== false,
-      bottomFrozenRowCount: props.showSummary && records.length > 0 ? 1 : 0,
+      bottomFrozenRowCount: props.showSummary && innerRecords.length > 0 ? 1 : 0,
       rowSeriesNumber: props.showIndex
         ? {
             title: "序号",
@@ -238,7 +496,7 @@ export function Table({
             format: (_col?: number, row?: number, table?: { columnHeaderLevelCount?: number }) => {
               const headerCount = table?.columnHeaderLevelCount ?? 1;
               const index = (row ?? 0) - headerCount + 1;
-              if (props.showSummary && records.length > 0 && index === records.length + 1) {
+              if (props.showSummary && innerRecords.length > 0 && index === innerRecords.length + 1) {
                 return "";
               }
               if (index <= 0) {
@@ -273,10 +531,45 @@ export function Table({
       editCellTrigger: "click" as const,
       customMergeCell: createCustomMergeCell(shownColumns, props.mergeFields, formatterPage, rowMerge),
       plugins: [filterPlugin],
-      emptyTip: records.length === 0 ? undefined : { text: "" },
+      emptyTip: innerRecords.length === 0 ? undefined : { text: "" },
       theme: createCanvasTableTheme(props.hoverColor || "#f5f5f5"),
     };
-  }, [filterPlugin, formatterPage, page, pageSize, props, records.length, shownColumns, tableRecords, treeField]);
+  }, [filterPlugin, formatterPage, innerRecords.length, page, pageSize, props, ruleView, shownColumns, tableRecords, treeField]);
+  useEffect(() => {
+    if (rowSelection !== "checkbox") {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const table = tableRef.current;
+      if (!table) {
+        return;
+      }
+      const headerCount = table.columnHeaderLevelCount ?? 1;
+      let col = -1;
+      for (let index = 0; index < table.colCount; index += 1) {
+        if (table.getHeaderField(index, 0) === "__selection") {
+          col = index;
+          break;
+        }
+      }
+      if (col < 0) {
+        return;
+      }
+      const last = props.showSummary ? table.rowCount - 1 : table.rowCount;
+      for (let row = headerCount; row < last; row += 1) {
+        const origin = table.getCellOriginRecord(col, row);
+        if (!origin || typeof origin !== "object" || Array.isArray(origin)) {
+          continue;
+        }
+        const record = origin as Record<string, unknown>;
+        const checked = selectedRows.some((item) => sameSelectedRecord(record, item, resolvedRowKey));
+        if (table.getCellCheckboxState(col, row) !== checked) {
+          table.setCellCheckboxState(col, row, checked);
+        }
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [option, props.showSummary, resolvedRowKey, rowSelection, selectedRows]);
 
   const buttonFields = new Set(
     leafColumns(props.columns)
@@ -316,6 +609,249 @@ export function Table({
       setRefreshing(false);
     }
   };
+  const insertNewRow = (patch?: Record<string, unknown>) => {
+    const row = createTableRow(propsRef.current.columns, patch);
+    const live = dataRef.current.live().records;
+    markLocalMutation();
+    selectRow(row);
+    if (dataRef.current.active || live.length > 0) {
+      const next = [row, ...live];
+      dataRef.current.write({ records: next, total: (dataRef.current.live().total ?? live.length) + 1 });
+      return row;
+    }
+    const parentKey = parentField ? String(row[parentField] ?? "") : "";
+    setInnerRecords((current) =>
+      insertTableRecord(current, row, {
+        parentKey: parentKey || undefined,
+        rowKey: resolvedRowKey,
+        childrenKey: resolvedChildrenKey,
+      }),
+    );
+    return row;
+  };
+  useEffect(() => {
+    if (!id || !tables) {
+      return;
+    }
+    return tables.attach(id, {
+      validate: () =>
+        validateTableRecords(
+          propsRef.current.columns,
+          recordsRef.current,
+          pageRef.current,
+          resolvedRowKey,
+          childrenKey,
+        ),
+      writeRow: (probe, patch) => {
+        const live = dataRef.current.live().records;
+        const list = dataRef.current.active || live.length > 0 ? live : recordsRef.current;
+        const target = findTableRecord(list, probe, resolvedRowKey, resolvedChildrenKey);
+        if (!target) {
+          throw new Error("找不到要写入的行");
+        }
+        const next = patchTableRecords(list, target, patch, resolvedRowKey, resolvedChildrenKey);
+        markLocalMutation();
+        if (dataRef.current.active || live.length > 0) {
+          dataRef.current.write({ records: next });
+        } else {
+          setInnerRecords(next);
+        }
+        return { ...target, ...patch };
+      },
+      addRow: (patch) => {
+        if (propsRef.current.inlineEdit === false) {
+          setDialogPatch(patch ?? {});
+          return { pending: true, ...(patch ?? {}) };
+        }
+        return insertNewRow(patch);
+      },
+      removeRows: async () => {
+        const selected = selectedRef.current;
+        if (selected.length === 0) {
+          throw new Error("请先勾选要删除的行");
+        }
+        const live = dataRef.current.live().records;
+        const list = dataRef.current.active || live.length > 0 ? live : recordsRef.current;
+        const targets = collectRemoveRows(list, selected, resolvedRowKey, resolvedChildrenKey);
+        const ids = persistedRemoveIds(targets, resolvedRowKey);
+        const removeUrl = propsRef.current.apis?.remove?.url?.trim() ?? "";
+        if (removeUrl && ids.length > 0) {
+          const confirmed = await feedbackRef.current.confirm("删除选中行", "删除后不能恢复，确定删除吗？", true);
+          if (!confirmed) {
+            return selected;
+          }
+          await persistTableDelete({ apis: propsRef.current.apis, ids });
+          if (onRefreshRef.current) {
+            await onRefreshRef.current();
+            setSelectedRows([]);
+            return selected;
+          }
+        }
+        const next = removeTableRecords(list, selected, resolvedRowKey, resolvedChildrenKey);
+        const removed = flattenTableRecords(list, resolvedChildrenKey).length - flattenTableRecords(next, resolvedChildrenKey).length;
+        markLocalMutation();
+        if (dataRef.current.active || live.length > 0) {
+          const total = dataRef.current.live().total;
+          dataRef.current.write({
+            records: next,
+            total: typeof total === "number" ? Math.max(0, total - removed) : next.length,
+          });
+        } else {
+          setInnerRecords(next);
+        }
+        setSelectedRows([]);
+        return selected;
+      },
+      exportRows: () =>
+        new Promise<{ count: number }>((resolve) => {
+          exportWait.current = { resolve };
+          setExportOpen(true);
+        }),
+      importRows: async () => {
+        const text = await pickCsvText();
+        if (text == null) {
+          return { count: 0 };
+        }
+        const patches = rowsFromCsv(text, leafColumns(propsRef.current.columns));
+        const rows = patches.map((patch) => createTableRow(propsRef.current.columns, patch));
+        const live = dataRef.current.live().records;
+        markLocalMutation();
+        if (dataRef.current.active || live.length > 0) {
+          dataRef.current.write({
+            records: [...rows, ...live],
+            total: (dataRef.current.live().total ?? live.length) + rows.length,
+          });
+        } else {
+          setInnerRecords((current) => [...rows, ...current]);
+        }
+        return { count: rows.length };
+      },
+      saveRows: async () => {
+        const fields = leafColumns(propsRef.current.columns).map((column) => column.dataIndex);
+        const selectable = (propsRef.current.rowSelection ?? "checkbox") !== "none";
+        const selected = selectedRef.current;
+        if (selectable && selected.length === 0) {
+          throw new Error("请先勾选要保存的行");
+        }
+        const changed = collectDirtyRows(
+          recordsRef.current,
+          baselineRef.current,
+          fields,
+          resolvedRowKey,
+          resolvedChildrenKey,
+        );
+        const dirty = selectable
+          ? changed.filter((row) => selected.some((item) => sameSelectedRecord(row, item, resolvedRowKey)))
+          : changed;
+        if (dirty.length === 0) {
+          throw new Error(selectable ? "勾选的行没有修改" : "没有修改过的数据");
+        }
+        const records = validateTableRecords(
+          propsRef.current.columns,
+          dirty,
+          pageRef.current,
+          resolvedRowKey,
+          childrenKey,
+        );
+        const sourceUrl = dataRef.current.source?.url?.trim() || propsRef.current.source?.url?.trim() || "";
+        const apis = propsRef.current.apis;
+        if (sourceUrl || apis?.create?.url?.trim() || apis?.update?.url?.trim()) {
+          const payload = splitSaveRows(
+            dirty,
+            baselineRef.current,
+            propsRef.current.columns,
+            resolvedRowKey,
+            resolvedChildrenKey,
+          );
+          await persistTableRows({ sourceUrl, apis, ...payload });
+          await onRefreshRef.current?.();
+        }
+        commitBaseline(recordsRef.current);
+        setSelectedRows((current) =>
+          current.filter((item) => !dirty.some((row) => sameSelectedRecord(row, item, resolvedRowKey))),
+        );
+        return records;
+      },
+    });
+  }, [parentField, resolvedChildrenKey, id, resolvedRowKey, shownColumns, tables]);
+  const exportFields = useMemo(() => exportableColumns(props.columns), [props.columns]);
+  const mergeFields = useMemo(
+    () => [
+      ...(props.mergeFields ?? []),
+      ...leafColumns(props.columns)
+        .filter((column) => column.merge)
+        .map((column) => column.dataIndex),
+    ],
+    [props.columns, props.mergeFields],
+  );
+  const closeExport = (count: number) => {
+    setExportOpen(false);
+    setExporting(false);
+    exportWait.current?.resolve({ count });
+    exportWait.current = null;
+  };
+  const confirmExport = async (values: ExportDialogValues) => {
+    if (!values.filename) {
+      feedback.error("请填写文件名");
+      return;
+    }
+    if (values.fields.length === 0) {
+      feedback.error("请选择要导出的字段");
+      return;
+    }
+    if (values.scope === "selected" && selectedRef.current.length === 0) {
+      feedback.error("请先勾选要导出的行");
+      return;
+    }
+    const columns = exportFields.filter((field) => values.fields.includes(field.field));
+    setExporting(true);
+    try {
+      if (values.scope === "all") {
+        const url = configuredExportUrlOf(propsRef.current.apis?.export?.url, dataRef.current.source?.url ?? "");
+        if (!url) {
+          throw new Error("当前表格没有全部数据导出接口");
+        }
+        await downloadBackendExport({
+          url,
+          method: propsRef.current.apis?.export?.method,
+          query: dataRef.current.live().query,
+          columns,
+          values,
+          mergeFields,
+          menuName: propsRef.current.title?.trim() || undefined,
+        });
+        feedback.success("导出完成，文件已开始下载");
+        closeExport(dataRef.current.live().total ?? 0);
+        return;
+      }
+      const live = dataRef.current.live().records;
+      const list = dataRef.current.active || live.length > 0 ? live : recordsRef.current;
+      const rows =
+        values.scope === "selected" ? selectedRef.current : flattenTableRecords(list, resolvedChildrenKey);
+      const sourceUrl = dataRef.current.source?.url ?? "";
+      const jobsUrl = exportJobsUrlOf(sourceUrl);
+      if (!jobsUrl) {
+        throw new Error("当前表格没有导出任务接口");
+      }
+      const filename = fileNameWithExt(values.filename, values.fileType);
+      const blob = buildExportBlob(columns, rows, values, mergeFields);
+      await uploadExportJobFile(jobsUrl, {
+        blob,
+        filename,
+        fileType: values.fileType,
+        menuName: propsRef.current.title?.trim() || undefined,
+        resource: exportResourceOf(sourceUrl) || undefined,
+        scope: values.scope,
+        rowCount: rows.length,
+      });
+      downloadBlob(filename, blob);
+      feedback.success(`已导出 ${rows.length} 行`);
+      closeExport(rows.length);
+    } catch (error) {
+      feedback.error(error instanceof Error ? error.message : "导出失败");
+      setExporting(false);
+    }
+  };
   const columnChoices = leafColumns(props.columns);
   const hideColumn = (field: string, visible: boolean) => {
     setHiddenFields((current) => {
@@ -346,10 +882,13 @@ export function Table({
       }
     >
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
-        <div style={{ minWidth: 0 }}>
-          <Typography.Text strong>{props.title}</Typography.Text>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ display: "flex", minWidth: 0, alignItems: "center", gap: 12 }}>
+            {toolbar}
+            {props.title ? <Typography.Text strong>{props.title}</Typography.Text> : null}
+          </div>
           {props.description ? (
-            <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+            <Typography.Paragraph type="secondary" style={{ marginBottom: 0, marginTop: props.title || toolbar ? 4 : 0 }}>
               {props.description}
             </Typography.Paragraph>
           ) : null}
@@ -426,12 +965,48 @@ export function Table({
             tableRef.current = instance.isListTable() ? (instance as ListTableInstance) : null;
           }}
           onChangeCellValue={(event) => {
-            if (!props.showSummary || typeof event.field !== "string") {
+            const table = tableRef.current;
+            if (!table || typeof event.field !== "string" || silentChangeRef.current) {
               return;
             }
-            const table = tableRef.current;
-            const headerCount = table?.columnHeaderLevelCount ?? 1;
-            if (!table || event.row < headerCount || event.row >= table.rowCount - 1) {
+            const headerCount = table.columnHeaderLevelCount ?? 1;
+            const origin = table.getCellOriginRecord(event.col, event.row);
+            const record = origin && typeof origin === "object" && !Array.isArray(origin) ? (origin as Record<string, unknown>) : undefined;
+            const summaryRow = Boolean(props.showSummary && event.row >= table.rowCount - 1);
+            const column = leafColumns(props.columns).find((item) => item.dataIndex === event.field);
+            if (!summaryRow && record && column && !isColumnEditable(column, record, formatterPage, resolvedRowKey, inlineEdit)) {
+              silentChangeRef.current = true;
+              table.changeCellValue(event.col, event.row, event.rawValue ?? event.currentValue ?? null);
+              silentChangeRef.current = false;
+              return;
+            }
+            if (!summaryRow && record && event.currentValue !== event.changedValue) {
+              const live = data.live().records;
+              const list = data.active || live.length > 0 ? live : recordsRef.current;
+              const target = findTableRecord(list, { row: record }, resolvedRowKey, resolvedChildrenKey) ?? record;
+              const nextRecords = patchTableRecords(list, target, {
+                [event.field]: event.changedValue === "" ? null : event.changedValue,
+              }, resolvedRowKey, resolvedChildrenKey);
+              markLocalMutation();
+              if (data.active || live.length > 0) {
+                data.write({ records: nextRecords });
+              } else {
+                setInnerRecords(nextRecords);
+              }
+              selectRow(findTableRecord(nextRecords, { row: record }, resolvedRowKey, resolvedChildrenKey) ?? record);
+              setContextRow(record);
+              onCellChange?.({
+                field: event.field,
+                row: event.row,
+                value: event.changedValue,
+                previous: event.currentValue,
+                record: { ...record, [event.field]: event.changedValue === "" ? null : event.changedValue },
+              });
+            }
+            if (!props.showSummary) {
+              return;
+            }
+            if (event.row < headerCount || event.row >= table.rowCount - 1) {
               return;
             }
             const source = table.records;
@@ -457,13 +1032,38 @@ export function Table({
             onSortChange?.(event.field, order);
           }}
           onCheckboxStateChange={(event) => {
+            const table = tableRef.current;
+            const headerCount = table?.columnHeaderLevelCount ?? 1;
+            if (event.row < headerCount) {
+              setSelectedRows(
+                event.checked ? flattenTableRecords(recordsRef.current, resolvedChildrenKey) : [],
+              );
+            } else {
+              const origin = table?.getCellOriginRecord(event.col, event.row);
+              const record =
+                origin && typeof origin === "object" && !Array.isArray(origin)
+                  ? (origin as Record<string, unknown>)
+                  : undefined;
+              if (record) {
+                setSelectedRows((current) => {
+                  const kept = current.filter((item) => !sameSelectedRecord(record, item, resolvedRowKey));
+                  return event.checked ? [...kept, record] : kept;
+                });
+              }
+            }
             onSelectionChange?.({ col: event.col, row: event.row, checked: event.checked });
           }}
           onRadioStateChange={(event) => {
+            const origin = tableRef.current?.getCellOriginRecord(event.col, event.row);
+            const record =
+              origin && typeof origin === "object" && !Array.isArray(origin)
+                ? (origin as Record<string, unknown>)
+                : undefined;
+            setSelectedRows(record ? [record] : []);
             onSelectionChange?.({ col: event.col, row: event.row, checked: true });
           }}
           onResizeColumnEnd={(event) => {
-            const layout = mapColumns(props.columns, props.rowSelection, [], formatterPage);
+            const layout = mapColumns(props.columns, rowSelection, [], formatterPage);
             const field = layout.fields[event.col];
             const width = event.colWidths[event.col];
             if (typeof field === "string" && field !== "__selection" && typeof width === "number") {
@@ -473,6 +1073,9 @@ export function Table({
           onClickCell={(event) => {
             const cell = readCell(event);
             if (cell) {
+              if (cell.record) {
+                setContextRow(cell.record);
+              }
               onCellClick?.(cell);
             }
           }}
@@ -488,7 +1091,7 @@ export function Table({
           onSelectedClear={() => setSummary(hiddenSummary)}
           onMouseLeaveTable={() => setSummary(hiddenSummary)}
         />
-        {records.length === 0 && !showLoading ? (
+        {innerRecords.length === 0 && !showLoading ? (
           <div
             style={{
               position: "absolute",
@@ -550,7 +1153,7 @@ export function Table({
           <Pagination
             current={page}
             pageSize={pageSize}
-            total={total ?? records.length}
+            total={total ?? innerRecords.length}
             disabled={showLoading}
             showSizeChanger
             pageSizeOptions={[10, 20, 50]}
@@ -566,6 +1169,27 @@ export function Table({
           />
         </Flex>
       ) : null}
+      {dialogPatch ? (
+        <FormDialog
+          title={`新增${props.title || "记录"}`}
+          fields={tableFormFields(props.columns)}
+          initial={dialogPatch}
+          onClose={() => setDialogPatch(null)}
+          onSubmit={async (values) => {
+            insertNewRow({ ...dialogPatch, ...values });
+          }}
+        />
+      ) : null}
+      <ExportDialog
+        open={exportOpen}
+        defaultFilename={props.title?.trim() || "导出数据"}
+        fields={exportFields}
+        selectedCount={selectedRows.length}
+        canExportAll={Boolean(configuredExportUrlOf(props.apis?.export?.url, data.source?.url ?? ""))}
+        exporting={exporting}
+        onCancel={() => closeExport(0)}
+        onExport={confirmExport}
+      />
     </div>
   );
 }

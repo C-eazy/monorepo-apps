@@ -3,6 +3,7 @@ import { type ComponentType, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
 import { logout } from "./api/auth";
 import { findAccessMenu, menuPath, pageMenus, routeKey, shellMenus } from "./navigation";
+import { ExportJobsPage } from "./pages/ExportJobsPage";
 import { HomePage } from "./pages/HomePage";
 import { MenuPage } from "./pages/MenuPage";
 import { PackagePage } from "./pages/PackagePage";
@@ -54,7 +55,7 @@ function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const user = useCurrentUser();
-  const menus = shellMenus(useCurrentMenus());
+  const menus = [...shellMenus(useCurrentMenus()), { key: "exports", label: "我的导出", icon: "导出" }];
   return (
     <AdminShell
       title="AI Admin"
@@ -62,6 +63,15 @@ function AdminLayout() {
       homeKey="home"
       activeKey={routeKey(location.pathname)}
       user={user.name}
+      headerExtra={
+        <button
+          type="button"
+          className="rounded-lg border border-[#e6ebf2] bg-[#f7f9fc] px-3 py-1.5 text-[13px] text-[#3d4b5c]"
+          onClick={() => navigate("/exports")}
+        >
+          我的导出
+        </button>
+      }
       onLogout={() => void logout()}
       onNavigate={(key) => {
         if (!key.startsWith("dir:")) {
@@ -81,6 +91,7 @@ function App() {
       <Route path="/" element={<Navigate to="/home" replace />} />
       <Route element={<AdminLayout />}>
         <Route path="home" element={<HomePage />} />
+        <Route path="exports" element={<ExportJobsPage />} />
         {routes.map((menu) => {
           const route = menuPath(menu.route);
           return <Route key={menu.id} path={route} element={<MenuRoutePage route={route} />} />;

@@ -2,6 +2,7 @@ import type { BindingTrigger, EventFlow, Spec } from "@ai-admin/page-schema";
 import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
 import { DialogProvider, useDialogs } from "./dialog-state";
 import { FormProvider, useForms } from "./form-state";
+import { TableProvider, useTables } from "./table-state";
 import { PageStateProvider, SourceRegistry, usePageStateStore, useSourceRegistry } from "./page-data";
 import { executeFlow, flowIsRunnable, type FlowRegistry } from "./run-flow";
 
@@ -38,6 +39,7 @@ function EventRunnerBridge({ spec, children }: { spec: Spec; children: ReactNode
   const state = usePageStateStore();
   const dialogs = useDialogs();
   const forms = useForms();
+  const tables = useTables();
   const runner = useMemo<EventRunner>(() => {
     const flowRegistry = (): FlowRegistry => ({
       list: () => registry?.list() ?? [],
@@ -65,6 +67,7 @@ function EventRunnerBridge({ spec, children }: { spec: Spec; children: ReactNode
             getFlow: (id) => specRef.current.events?.[id],
             dialogs,
             forms: forms ?? undefined,
+            tables: tables ?? undefined,
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : "事件执行失败";
@@ -73,7 +76,7 @@ function EventRunnerBridge({ spec, children }: { spec: Spec; children: ReactNode
         }
       },
     };
-  }, [dialogs, forms, registry, state]);
+  }, [dialogs, forms, registry, state, tables]);
   return <EventRunnerContext.Provider value={runner}>{children}</EventRunnerContext.Provider>;
 }
 
@@ -83,7 +86,9 @@ export function PageRuntime({ spec, children }: { spec: Spec; children: ReactNod
       <PageStateProvider state={spec.state}>
         <DialogProvider>
           <FormProvider>
-            <EventRunnerBridge spec={spec}>{children}</EventRunnerBridge>
+            <TableProvider>
+              <EventRunnerBridge spec={spec}>{children}</EventRunnerBridge>
+            </TableProvider>
           </FormProvider>
         </DialogProvider>
       </PageStateProvider>

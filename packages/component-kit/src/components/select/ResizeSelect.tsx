@@ -33,6 +33,7 @@ export function ResizeSelectControl({
   defaultOpen = false,
   borderless = false,
   width,
+  onOpenChange,
 }: {
   value?: string | string[];
   onChange?: (value: string | string[] | undefined) => void;
@@ -40,6 +41,7 @@ export function ResizeSelectControl({
   optionsSource?: RemoteSource;
   remote?: PagedOptions;
   onSearchChange?: (search: RemoteOptionSearch) => void;
+  onOpenChange?: (open: boolean) => void;
   loading?: boolean;
   multiple?: boolean;
   placeholder?: string;
@@ -56,7 +58,15 @@ export function ResizeSelectControl({
   useEffect(() => {
     onSearchChange?.(search);
   }, [onSearchChange, search]);
-  const owned = usePagedRemoteOptions(remote ? undefined : optionsSource, remote ? [] : options, search);
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [onOpenChange, open]);
+  const owned = usePagedRemoteOptions(
+    remote ? undefined : optionsSource,
+    remote ? [] : options,
+    search,
+    !remote && open,
+  );
   const [hovered, setHovered] = useState<string | null>(null);
   const [size, setSize] = useState(() => ({
     width: 420,
@@ -118,9 +128,11 @@ export function ResizeSelectControl({
       onOpenChange={(next) => {
         if (closing.current) {
           setOpen(false);
+          onOpenChange?.(false);
           return;
         }
         setOpen(next);
+        onOpenChange?.(next);
       }}
       popupRender={() => (
         <div
@@ -442,7 +454,8 @@ export function ResizeSelect({
   width?: number;
 }) {
   const [search, setSearch] = useState<RemoteOptionSearch>({ label: "", description: "" });
-  const remote = usePagedRemoteOptions(optionsSource, options, search);
+  const [open, setOpen] = useState(false);
+  const remote = usePagedRemoteOptions(optionsSource, options, search, open);
   return (
     <Form.Item
       name={name}
@@ -456,6 +469,7 @@ export function ResizeSelect({
         optionsSource={optionsSource}
         remote={remote}
         onSearchChange={setSearch}
+        onOpenChange={setOpen}
         multiple={multiple}
         disabled={disabled}
         placeholder={placeholder}

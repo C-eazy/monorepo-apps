@@ -2,6 +2,7 @@ import type { PageSource, TableColumn, TableProps } from "@ai-admin/page-schema"
 import dayjs from "dayjs";
 import { CellWidgetEditor } from "./cell-editors";
 import { cellWidget } from "./cell-widgets";
+import { columnShowsRequired, isColumnEditable, type ColumnRuleView } from "./column-rules";
 
 type CellArgs = {
   dataValue?: unknown;
@@ -24,6 +25,17 @@ export type CanvasColumn = {
     textAlign?: "left" | "center" | "right";
     color?: string;
     bgColor?: string;
+    marked?:
+      | boolean
+      | { shape?: "triangle"; position?: "left-top"; bgColor?: string; size?: number }
+      | ((args: {
+          col: number;
+          row: number;
+          table: {
+            getCellOriginRecord?: (col: number, row: number) => unknown;
+            getCellRawRecord?: (col: number, row: number) => unknown;
+          };
+        }) => boolean | { shape?: "triangle"; position?: "left-top"; bgColor?: string; size?: number });
     buttonStyle?: {
       buttonColor?: string;
       buttonBorderColor?: string;
@@ -36,6 +48,17 @@ export type CanvasColumn = {
     };
   };
   headerStyle?: { textAlign?: "left" | "center" | "right" };
+  headerIcon?: {
+    type: "svg";
+    svg: string;
+    name: string;
+    width: number;
+    height: number;
+    positionType: "contentLeft";
+    marginRight: number;
+    interactive: false;
+    cursor: "default";
+  };
   tree?: boolean;
   showOverflow: boolean;
   filter?: boolean;
@@ -44,7 +67,17 @@ export type CanvasColumn = {
     row?: number;
     table?: { getCellRawRecord?: (col: number, row: number) => Record<string, unknown> | null };
   }) => CellWidgetEditor | undefined;
-  customRender?: (args: { value?: unknown; dataValue?: unknown; rect?: { width: number; height: number } }) => {
+  customRender?: (args: {
+    value?: unknown;
+    dataValue?: unknown;
+    col?: number;
+    row?: number;
+    rect?: { width: number; height: number };
+    table?: {
+      getCellOriginRecord?: (col: number, row: number) => unknown;
+      getCellRawRecord?: (col: number, row: number) => unknown;
+    };
+  }) => {
     elements: Record<string, unknown>[];
     expectedWidth: number;
     expectedHeight: number;
@@ -310,7 +343,29 @@ export function columnCanFilter(column: TableColumn) {
   return column.filterable !== false;
 }
 
-function mapDataColumn(column: TableColumn, page: FormatterPage): CanvasColumn {
+const requiredHeaderMark =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="12" viewBox="0 0 8 12"><text x="0" y="12.9" fill="#ff4d4f" font-size="13" font-weight="700" font-family="Arial,sans-serif">*</text></svg>';
+
+function cellRecordOf(args: {
+  col: number;
+  row: number;
+  table: {
+    getCellOriginRecord?: (col: number, row: number) => unknown;
+    getCellRawRecord?: (col: number, row: number) => unknown;
+  };
+}) {
+  const raw = args.table.getCellOriginRecord?.(args.col, args.row) ?? args.table.getCellRawRecord?.(args.col, args.row);
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined;
+}
+
+function dirtyMarkOf(record: Record<string, unknown> | undefined, field: string, rules?: ColumnRuleView) {
+  if (!rules?.isDirtyCell?.(record, field)) {
+    return false;
+  }
+  return { shape: "triangle" as const, position: "left-top" as const, bgColor: "#ff4d4f", size: 8 };
+}
+
+function mapDataColumn(column: TableColumn, page: FormatterPage, rules?: ColumnRuleView): CanvasColumn {
   const spec = cellWidget(column.widget);
   const align = column.align;
   const mapped: CanvasColumn = {
@@ -324,6 +379,19 @@ function mapDataColumn(column: TableColumn, page: FormatterPage): CanvasColumn {
     style: align ? { textAlign: align } : undefined,
     headerStyle: align ? { textAlign: align } : undefined,
   };
+  if (rules && columnShowsRequired(column, rules)) {
+    mapped.headerIcon = {
+      type: "svg",
+      svg: requiredHeaderMark,
+      name: "required",
+      width: 8,
+      height: 12,
+      positionType: "contentLeft",
+      marginRight: 2,
+      interactive: false,
+      cursor: "default",
+    };
+  }
   if (spec.cellType === "button") {
     const align = column.align ?? spec.align;
     mapped.showOverflow = false;
@@ -337,11 +405,15 @@ function mapDataColumn(column: TableColumn, page: FormatterPage): CanvasColumn {
     mapped.cellType = spec.cellType;
   }
   if (spec.link) {
-    mapped.linkJump = true;
+    mapped.linkJump = false;
     mapped.linkDetect = true;
   }
   if (spec.checked) {
     mapped.checked = (args) => isChecked(args.dataValue ?? args.value);
+  }
+  if (spec.cellType === "switch" && (rules?.inlineEdit === false || column.editable === false)) {
+    mapped.cellType = "text";
+    delete mapped.checked;
   }
   if (spec.style || spec.align) {
     mapped.style = {
@@ -349,6 +421,12 @@ function mapDataColumn(column: TableColumn, page: FormatterPage): CanvasColumn {
       ...spec.style,
       ...(spec.style?.buttonStyle ? { buttonStyle: { ...spec.style.buttonStyle } } : {}),
       ...(spec.align ? { textAlign: mapped.style?.textAlign ?? spec.align } : {}),
+    };
+  }
+  if (rules?.isDirtyCell) {
+    mapped.style = {
+      ...mapped.style,
+      marked: (args) => dirtyMarkOf(cellRecordOf(args), column.dataIndex, rules),
     };
   }
   const field = column.dataIndex;
@@ -363,6 +441,9 @@ function mapDataColumn(column: TableColumn, page: FormatterPage): CanvasColumn {
       if (record && Object.values(record).includes("合计")) {
         return undefined;
       }
+      if (rules && !isColumnEditable(column, record ?? undefined, rules.page, rules.rowKey, rules.inlineEdit !== false)) {
+        return undefined;
+      }
       return new CellWidgetEditor(editor, options, column.placeholder, column.align);
     };
   }
@@ -373,17 +454,17 @@ export function leafColumns(columns: TableColumn[]): TableColumn[] {
   return columns.flatMap((column) => (column.children?.length ? leafColumns(column.children) : [column]));
 }
 
-function mapColumnNode(column: TableColumn, page: FormatterPage): CanvasColumn {
+function mapColumnNode(column: TableColumn, page: FormatterPage, rules?: ColumnRuleView): CanvasColumn {
   if (column.widget === "group" || column.children?.length) {
     return {
       title: column.title,
       width: column.width ?? 160,
       headerStyle: column.align ? { textAlign: column.align } : undefined,
       showOverflow: false,
-      columns: (column.children ?? []).map((child) => mapColumnNode(child, page)),
+      columns: (column.children ?? []).map((child) => mapColumnNode(child, page, rules)),
     };
   }
-  return mapDataColumn(column, page);
+  return mapDataColumn(column, page, rules);
 }
 
 function leafCanvasColumns(columns: CanvasColumn[]): CanvasColumn[] {
@@ -422,8 +503,9 @@ export function mapColumns(
   mergeFields: string[] = [],
   page: FormatterPage = emptyFormatterPage,
   merge?: RowMerge,
+  rules?: ColumnRuleView,
 ) {
-  const mapped = columns.map((column) => ({ ...mapColumnNode(column, page), fixed: column.fixed }));
+  const mapped = columns.map((column) => ({ ...mapColumnNode(column, page, rules), fixed: column.fixed }));
   const left = mapped.filter((column) => column.fixed === "left");
   const middle = mapped.filter((column) => column.fixed == null);
   const right = mapped.filter((column) => column.fixed === "right");

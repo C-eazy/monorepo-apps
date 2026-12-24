@@ -1,6 +1,7 @@
 import {
   SpecSchema,
-  isLayoutElement,
+  canPlace,
+  isContainerElement,
   readChildren,
   type Spec,
   type SpecElement,
@@ -11,7 +12,7 @@ export function findElement(spec: Spec, id: string) {
 }
 
 function setChildren(element: SpecElement, children: string[]): SpecElement {
-  if (!isLayoutElement(element)) {
+  if (!isContainerElement(element)) {
     return element;
   }
   return { ...element, children };
@@ -124,7 +125,7 @@ export function insertElement(
 ): Spec {
   const parent = spec.elements[parentKey];
   const children = readChildren(parent);
-  if (!parent || !children || spec.elements[id]) {
+  if (!parent || !children || spec.elements[id] || !canPlace(parent, element.type)) {
     return spec;
   }
   const nextChildren = [...children];
@@ -155,7 +156,7 @@ export function relocateElement(
   const to = spec.elements[parentKey];
   const fromChildren = readChildren(from);
   const toChildren = readChildren(to);
-  if (!fromKey || !from || !to || !fromChildren || !toChildren) {
+  if (!fromKey || !from || !to || !fromChildren || !toChildren || !canPlace(to, spec.elements[id]?.type ?? "Heading")) {
     return spec;
   }
   const fromIndex = fromChildren.indexOf(id);

@@ -4,16 +4,23 @@ import {
   type JsonSchema,
   type Spec,
   type SpecElement,
+  type TableApis,
+  type TableProps,
+  type TreeTableProps,
+  type WriteSource,
 } from "@ai-admin/page-schema";
 import { useState, type ReactNode } from "react";
 import type { TemplateSlot } from "../api/templates";
-import { insertElement, removeElement, replaceProps } from "../spec/page-state";
+import { insertElement, parentKeyOf, removeElement, replaceProps } from "../spec/page-state";
 import { EventsPanel } from "./events/EventsPanel";
 import { PageSourceForm } from "./forms/PageSourceForm";
 import { PropsForm } from "./forms/PropsForm";
 import { StateForm } from "./forms/StateForm";
+import { WriteSourceForm } from "./forms/WriteSourceForm";
+import { useBizApis } from "./forms/ApiSelect";
+import { compactTableApis, defaultTableApis } from "./table-apis";
 
-const eventKeys = new Set<string>(["action"]);
+const eventKeys = new Set<string>();
 
 const appearanceKeys = new Set([
   "direction",
@@ -67,7 +74,7 @@ export function Inspector({
     return appearanceKeys.has(key);
   });
   const events = keys.filter((key) => eventKeys.has(key));
-  const propsKeys = keys.filter((key) => key !== "source" && !appearance.includes(key) && !events.includes(key));
+  const propsKeys = keys.filter((key) => key !== "source" && key !== "apis" && !appearance.includes(key) && !events.includes(key));
   const panels = [
     ["props", "属性"],
     ["appearance", "外观"],
@@ -136,6 +143,7 @@ function InspectorBody({
   onSlotsChange?: (slots: TemplateSlot[]) => void;
 }) {
   const selected = spec.elements[selectedId];
+  const { apis: catalogApis } = useBizApis();
   const writeProps = (props: unknown) => onChange(replaceProps(spec, selectedId, props as SpecElement["props"]));
   if (!selected) {
     return null;
@@ -192,16 +200,30 @@ function InspectorBody({
       ) : null}
       {selected.type === "Table" || selected.type === "TreeTable" ? (
         <PanelSection title="数据源">
-          <PageSourceForm
-            hint={
-              selected.type === "TreeTable"
-                ? "这张树表的列表接口。同一区域里的查询、重置和刷新都请求这里，并按页取全后组成树。"
-                : "这张表的列表接口。同一区域里的查询、重置、翻页和刷新都请求这里。"
-            }
-            usage="list"
-            value={selected.props.source}
-            onChange={(source) => writeProps({ ...selected.props, source })}
-          />
+          <div className="flex flex-col gap-3">
+            <PageSourceForm
+              hint={
+                selected.type === "TreeTable"
+                  ? "这张树表的列表接口。同一区域里的查询、重置和刷新都请求这里，并按页取全后组成树。"
+                  : "这张表的列表接口。同一区域里的查询、重置、翻页和刷新都请求这里。"
+              }
+              usage="list"
+              value={selected.props.source}
+              onChange={(source) => {
+                const prevUrl = selected.props.source?.url?.trim() ?? "";
+                const nextUrl = source.url.trim();
+                const next = { ...selected.props, source };
+                if (nextUrl && nextUrl !== prevUrl) {
+                  next.apis = defaultTableApis(catalogApis, nextUrl);
+                }
+                writeProps(next);
+              }}
+            />
+            <TableApisForm
+              value={selected.props.apis}
+              onChange={(apis) => writeProps({ ...selected.props, apis: compactTableApis(apis) })}
+            />
+          </div>
         </PanelSection>
       ) : null}
       {selected.type === "Tabs" ? (
@@ -243,6 +265,14 @@ function InspectorBody({
           <p className="text-xs text-[#8c8c8c]">暂无属性</p>
         </PanelSection>
       ) : null}
+      {selected.type === "Button" ? (
+        <ButtonApiPanel
+          spec={spec}
+          buttonId={selectedId}
+          action={selected.props.action}
+          onChange={onChange}
+        />
+      ) : null}
       {slots && onSlotsChange && slotTypes.has(selected.type) ? (
         <PanelSection title="模板插槽">
           <SlotMark element={selected} slots={slots} onChange={onSlotsChange} />
@@ -254,6 +284,142 @@ function InspectorBody({
         </button>
       ) : null}
     </div>
+  );
+}
+
+function TableApisForm({
+  value,
+  onChange,
+}: {
+  value: TableApis | undefined;
+  onChange: (value: TableApis) => void;
+}) {
+  const apis = value ?? {};
+  const patch = (key: keyof TableApis, source: WriteSource | undefined) => onChange({ ...apis, [key]: source });
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-[11px] leading-4 text-[#8c8c8c]">
+        保存用新增、修改接口，删除和导出用对应接口。选列表接口时会带出同一资源的默认值，之后仍可改。没配时，保存和导出仍按列表地址推导。
+      </p>
+      <WriteSourceForm label="新增" usage="write" value={apis.create} onChange={(source) => patch("create", source)} />
+      <WriteSourceForm label="修改" usage="write" value={apis.update} onChange={(source) => patch("update", source)} />
+      <WriteSourceForm label="删除" usage="write" value={apis.remove} onChange={(source) => patch("remove", source)} />
+      <WriteSourceForm label="导出" usage="export" value={apis.export} onChange={(source) => patch("export", source)} />
+    </div>
+  );
+}
+
+function tableOfButton(spec: Spec, buttonId: string) {
+  const toolbarId = parentKeyOf(spec, buttonId);
+  const toolbar = toolbarId ? spec.elements[toolbarId] : undefined;
+  if (!toolbar || toolbar.type !== "Toolbar") {
+    return null;
+  }
+  const tableId = parentKeyOf(spec, toolbar.id);
+  const table = tableId ? spec.elements[tableId] : undefined;
+  if (!table || (table.type !== "Table" && table.type !== "TreeTable")) {
+    return null;
+  }
+  return table;
+}
+
+function writeTableApis(spec: Spec, tableId: string, apis: TableApis | undefined, onChange: (spec: Spec) => void) {
+  const table = spec.elements[tableId];
+  if (!table || (table.type !== "Table" && table.type !== "TreeTable")) {
+    return;
+  }
+  const next = { ...table.props, apis: compactTableApis(apis) } as TableProps | TreeTableProps;
+  if (!next.apis) {
+    delete next.apis;
+  }
+  onChange(replaceProps(spec, tableId, next));
+}
+
+function ButtonApiPanel({
+  spec,
+  buttonId,
+  action,
+  onChange,
+}: {
+  spec: Spec;
+  buttonId: string;
+  action: string;
+  onChange: (spec: Spec) => void;
+}) {
+  const table = tableOfButton(spec, buttonId);
+  if (!table) {
+    if (action === "custom" || !action) {
+      return (
+        <PanelSection title="接口">
+          <p className="text-[11px] leading-4 text-[#8c8c8c]">自定义按钮请在事件里用「请求」调用接口。</p>
+        </PanelSection>
+      );
+    }
+    return null;
+  }
+  const apis = table.props.apis ?? {};
+  const patch = (key: keyof TableApis, source: WriteSource | undefined) =>
+    writeTableApis(spec, table.id, { ...apis, [key]: source }, onChange);
+  if (action === "add") {
+    return (
+      <PanelSection title="接口">
+        <WriteSourceForm
+          label="新增"
+          hint="新增只插入一行，保存时调用。"
+          usage="write"
+          value={apis.create}
+          onChange={(source) => patch("create", source)}
+        />
+      </PanelSection>
+    );
+  }
+  if (action === "save") {
+    return (
+      <PanelSection title="接口">
+        <div className="flex flex-col gap-2">
+          <WriteSourceForm label="新增" usage="write" value={apis.create} onChange={(source) => patch("create", source)} />
+          <WriteSourceForm label="修改" usage="write" value={apis.update} onChange={(source) => patch("update", source)} />
+        </div>
+      </PanelSection>
+    );
+  }
+  if (action === "remove") {
+    return (
+      <PanelSection title="接口">
+        <WriteSourceForm
+          label="删除"
+          hint="没配删除接口时，只从当前列表去掉选中行。"
+          usage="write"
+          value={apis.remove}
+          onChange={(source) => patch("remove", source)}
+        />
+      </PanelSection>
+    );
+  }
+  if (action === "export") {
+    return (
+      <PanelSection title="接口">
+        <WriteSourceForm
+          label="导出"
+          hint="全部数据导出用这个接口。没配时按列表地址拼 /export。"
+          usage="export"
+          value={apis.export}
+          onChange={(source) => patch("export", source)}
+        />
+      </PanelSection>
+    );
+  }
+  if (action === "import") {
+    return (
+      <PanelSection title="接口">
+        <p className="text-[11px] leading-4 text-[#8c8c8c]">导入仍读取本地 CSV，插入当前列表后再保存。</p>
+      </PanelSection>
+    );
+  }
+  return (
+    <PanelSection title="接口">
+      <p className="text-[11px] leading-4 text-[#8c8c8c]">自定义按钮请在事件里用「请求」调用接口。</p>
+    </PanelSection>
   );
 }
 

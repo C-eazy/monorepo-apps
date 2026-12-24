@@ -1,4 +1,5 @@
 import { defaultFieldOutputKey, type JsonSchema } from "@ai-admin/page-schema";
+import { ColumnRuleField } from "./ColumnRuleField";
 import { useEffect, useState, type ReactNode } from "react";
 import { matchBizApi, type BizApi } from "../../api/biz-apis";
 import { previewApi, type ApiPreviewResult } from "../../api/preview-api";
@@ -33,6 +34,7 @@ const fieldLabels: Record<string, string> = {
   showHeader: "表头",
   rowSelection: "选择",
   action: "动作",
+  variant: "样式",
   direction: "方向",
   gap: "间距",
   widget: "组件",
@@ -65,6 +67,8 @@ const fieldLabels: Record<string, string> = {
   showProgress: "进度条",
   showToday: "今天",
   treeField: "树列",
+  rowKey: "行主键",
+  inlineEdit: "行内编辑",
   nodeKey: "节点字段",
   parentField: "上级字段",
   childrenKey: "子级字段",
@@ -73,6 +77,7 @@ const fieldLabels: Record<string, string> = {
   layout: "布局",
   centered: "居中",
   required: "必填",
+  editable: "可编辑",
   span: "占列",
   labelWidth: "标签宽",
   min: "最小",
@@ -114,6 +119,8 @@ const valueLabels: Record<string, string> = {
   small: "小",
   middle: "中",
   large: "大",
+  primary: "主按钮",
+  default: "次按钮",
   top: "上方",
   bottom: "下方",
 };
@@ -305,6 +312,19 @@ const fieldsByKind: Record<string, string[]> = {
   resizeSelect: ["required", "placeholder", "multiple", "outputKey", "defaultValue", "width", "span", "options", "optionsSource", "disabled"],
   date: ["required", "placeholder", "picker", "defaultValue", "width", "span", "disabled"],
   group: ["children"],
+};
+
+const columnFieldsByKind: Record<string, string[]> = {
+  text: ["required"],
+  input: ["required", "editable", "placeholder"],
+  select: ["required", "editable", "placeholder", "options", "optionsSource"],
+  resizeSelect: ["required", "editable", "placeholder", "options", "optionsSource"],
+  date: ["required", "editable", "placeholder"],
+  switch: ["required", "editable"],
+  link: ["required"],
+  tag: ["required"],
+  button: ["placeholder"],
+  group: [],
 };
 
 function syncOutputKey(record: Record<string, unknown>, patch: Record<string, unknown>) {
@@ -910,6 +930,16 @@ function FieldBlock({
   captioned?: boolean;
 }) {
   const resolved = withDefs(schema, child);
+  if ((name === "required" || name === "editable") && resolved.anyOf) {
+    return (
+      <ColumnRuleField
+        label={labelOf(name, resolved)}
+        name={name === "editable" ? "editable" : "required"}
+        value={record[name]}
+        onChange={(next) => onChange({ ...record, [name]: next })}
+      />
+    );
+  }
   if (name === "merge" && resolved.type !== "boolean") {
     return (
       <div className="flex flex-col gap-1">
@@ -932,7 +962,7 @@ function FieldBlock({
               schema={item}
               value={column}
               onChange={change}
-              hiddenKeys={["title", "dataIndex", "widget", "formatter"]}
+              hiddenKeys={["title", "dataIndex", "widget", "formatter", "children"]}
             />
           )}
         />
@@ -1126,11 +1156,12 @@ function KindFields({
   const keys = Object.keys(properties);
   const rawKind = record[kindKey];
   const kind = typeof rawKind === "string" ? rawKind : kindKey === "widget" ? "text" : "";
-  const claimed = new Set(Object.values(fieldsByKind).flat());
+  const kindFields = kindKey === "widget" ? columnFieldsByKind : fieldsByKind;
+  const claimed = new Set(Object.values(kindFields).flat());
   const hidden = new Set(hiddenKeys ?? []);
   const primary = identityKeys.filter((key) => keys.includes(key) && !hidden.has(key));
   const specific = [
-    ...(fieldsByKind[kind] ?? []),
+    ...(kindFields[kind] ?? []),
     ...keys.filter((key) => !identityKeys.includes(key) && !chromeKeys.has(key) && !claimed.has(key)),
   ].filter(
     (key, index, list) =>

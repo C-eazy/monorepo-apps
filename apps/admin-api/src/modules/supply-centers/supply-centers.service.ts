@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { and, asc, count, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import type { ClientSession } from "../../auth/auth.service";
 import { assertDistinctIds } from "../../common/batch-write";
+import { assertExportLimit, buildExportFile, readExportRequest } from "../../common/export-file";
 import { buildListWhere, listFieldColumns, readPage, readUseFieldList, type ListFields } from "../../common/list-query";
 import { DatabaseService } from "../../database/database.service";
 import { mdSupplyCenter } from "../../database/schema";
@@ -72,6 +73,29 @@ export class SupplyCentersService {
       .limit(pageSize)
       .offset(offset);
     return { list: rows, total: Number(totalRow?.total ?? 0), page, pageSize };
+  }
+
+  async countExport(body: unknown, user: ClientSession) {
+    const { input, request } = readExportRequest(supplyCenterListFields, body);
+    const hideDeleted = input.deleteFlag == null || input.deleteFlag === "";
+    const where = and(
+      eq(mdSupplyCenter.tenantId, user.tenantId),
+      hideDeleted ? eq(mdSupplyCenter.deleteFlag, false) : undefined,
+      buildListWhere(supplyCenterListFields, input),
+    );
+    const [totalRow] = await this.database.db.select({ total: count() }).from(mdSupplyCenter).where(where);
+    assertExportLimit(Number(totalRow?.total ?? 0));
+    return { request, where };
+  }
+
+  async exportFile(body: unknown, user: ClientSession) {
+    const { request, where } = await this.countExport(body, user);
+    const rows = await this.database.db
+      .select()
+      .from(mdSupplyCenter)
+      .where(where)
+      .orderBy(mdSupplyCenter.supplyHierarchyPath, mdSupplyCenter.id);
+    return buildExportFile(rows as Record<string, unknown>[], request);
   }
 
   private async listDistinctFields(

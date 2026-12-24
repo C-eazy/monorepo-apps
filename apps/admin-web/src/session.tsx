@@ -1,4 +1,4 @@
-import { SessionLoading } from "@ai-admin/component-kit";
+import { connectExportEvents, SessionLoading } from "@ai-admin/component-kit";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { getCurrentMenus, getCurrentUser, type AccessMenu, type CurrentUser } from "./api/auth";
 
@@ -19,6 +19,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       .then(async (user) => {
         const menus = await getCurrentMenus();
         setSession({ user, menus });
+        void connectExportEvents("/api/exportJobs");
       })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "登录状态读取失败"));
   }, []);

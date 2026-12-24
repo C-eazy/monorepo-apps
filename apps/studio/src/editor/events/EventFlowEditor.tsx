@@ -41,7 +41,7 @@ import { actionNode, conditionNode, createPort, nodeLabel, withTrigger } from ".
 const fieldClass =
   "h-7 w-full min-w-0 rounded border border-[#d9d9d9] bg-white px-2 text-xs outline-none focus:border-[#1677ff]";
 
-export type FlowTarget = { id: string; label: string; kind: "dialog" | "form" };
+export type FlowTarget = { id: string; label: string; kind: "dialog" | "form" | "table" };
 
 type EventNodeData = {
   kind: FlowNode["kind"];
@@ -722,6 +722,9 @@ function PortList({
                     {item.label}
                   </option>
                 ))}
+                {port.value && port.value !== "*" && !sources.some((item) => item.id === port.value) ? (
+                  <option value={port.value}>找不到数据源</option>
+                ) : null}
               </select>
             ) : null}
             {showValue && port.name === "弹窗" ? (
@@ -751,6 +754,23 @@ function PortList({
                 <option value="">选择表单</option>
                 {dialogs
                   .filter((item) => item.kind === "form")
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+              </select>
+            ) : null}
+            {showValue && port.name === "表格" ? (
+              <select
+                className={`${fieldClass} mt-1`}
+                aria-label={`${title}表格`}
+                value={port.value ?? ""}
+                onChange={(event) => onChange(port.id, { value: event.target.value || undefined })}
+              >
+                <option value="">选择表格</option>
+                {dialogs
+                  .filter((item) => item.kind === "table")
                   .map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.label}

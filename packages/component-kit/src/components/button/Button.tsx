@@ -9,6 +9,7 @@ export function Button({
   loading = false,
   variant = "primary",
   size = "middle",
+  design = false,
 }: {
   props: ButtonProps;
   onAction?: (action: string) => void | Promise<unknown>;
@@ -16,11 +17,13 @@ export function Button({
   loading?: boolean;
   variant?: "primary" | "default" | "link";
   size?: "small" | "middle" | "large";
+  design?: boolean;
 }) {
+  const resolvedVariant = props.variant ?? defaultButtonVariant(props.action, variant);
   const [pending, setPending] = useState(false);
   const lock = useRef(false);
   const click = () => {
-    if (lock.current || disabled || loading || pending) {
+    if (design || lock.current || disabled || loading || pending) {
       return;
     }
     const result = onAction?.(props.action);
@@ -36,9 +39,9 @@ export function Button({
   return (
     <AntButton
       htmlType="button"
-      type={variant}
+      type={resolvedVariant}
       size={size}
-      title={props.description || undefined}
+      title={design ? undefined : props.description || undefined}
       disabled={disabled}
       loading={loading || pending}
       onClick={click}
@@ -46,4 +49,14 @@ export function Button({
       {props.title}
     </AntButton>
   );
+}
+
+function defaultButtonVariant(action: string, fallback: "primary" | "default" | "link") {
+  if (action === "add") {
+    return "primary";
+  }
+  if (action === "remove" || action === "import" || action === "export" || action === "save") {
+    return "default";
+  }
+  return fallback;
 }

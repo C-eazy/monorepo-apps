@@ -41,9 +41,15 @@ export function Select({
   onChange?: (value: string) => void;
 }) {
   const [keyword, setKeyword] = useState("");
+  const [open, setOpen] = useState(false);
   const remoteEnabled = Boolean(optionsSource?.url?.trim());
   const search = useDebouncedKeyword(remoteEnabled ? keyword : "");
-  const remote = useRemoteOptions(optionsSource, options, remoteEnabled ? { keyword: search } : undefined);
+  const remote = useRemoteOptions(
+    optionsSource,
+    options,
+    remoteEnabled ? { keyword: search } : undefined,
+    remoteEnabled && open,
+  );
   const controlled = value !== undefined || onChange !== undefined;
   const select = (
     <AntSelect
@@ -59,6 +65,7 @@ export function Select({
       style={{ width: width ?? "100%" }}
       options={remote.options}
       onSearch={remoteEnabled ? setKeyword : undefined}
+      onOpenChange={remoteEnabled ? setOpen : undefined}
       optionRender={(option) => {
         const description = option.data.description;
         return (

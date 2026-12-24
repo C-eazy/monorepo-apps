@@ -169,12 +169,25 @@ function element<T extends Parameters<typeof createElement>[0]>(type: T, id: str
   return created as Extract<ReturnType<typeof createElement>, { type: T }>;
 }
 
+function toolbarButton(id: string, title: string, action: string, description: string) {
+  return {
+    ...element("Button", id),
+    props: { title, description, action, variant: action === "add" ? "primary" : "default" },
+  };
+}
+
 function listSearchSchema(): Spec {
   const ids = {
     root: "tpl-list-root",
     heading: "tpl-list-heading",
     search: "tpl-list-search",
     table: "tpl-list-table",
+    toolbar: "tpl-list-toolbar",
+    add: "tpl-list-add",
+    remove: "tpl-list-remove",
+    import: "tpl-list-import",
+    export: "tpl-list-export",
+    save: "tpl-list-save",
   };
   const table = element("Table", ids.table);
   return SpecSchema.parse({
@@ -183,7 +196,22 @@ function listSearchSchema(): Spec {
       [ids.root]: { ...element("Stack", ids.root), children: [ids.heading, ids.search, ids.table] },
       [ids.heading]: { ...element("Heading", ids.heading), props: { title: "列表", description: "" } },
       [ids.search]: element("SearchBar", ids.search),
-      [ids.table]: { ...table, props: { ...table.props, source: { url: "", method: "GET" } } },
+      [ids.table]: {
+        ...table,
+        props: {
+          ...table.props,
+          inlineEdit: true,
+          columns: [{ title: "名称", dataIndex: "name", sortable: true, widget: "input" }],
+          source: { url: "", method: "GET" },
+        },
+        children: [ids.toolbar],
+      },
+      [ids.toolbar]: { ...element("Toolbar", ids.toolbar), children: [ids.add, ids.remove, ids.import, ids.export, ids.save] },
+      [ids.add]: toolbarButton(ids.add, "新增", "add", "新增一行"),
+      [ids.remove]: toolbarButton(ids.remove, "删除", "remove", "删除选中行"),
+      [ids.import]: toolbarButton(ids.import, "导入", "import", "导入 CSV 到当前列表"),
+      [ids.export]: toolbarButton(ids.export, "导出", "export", "导出当前列表"),
+      [ids.save]: toolbarButton(ids.save, "保存", "save", "校验并保存当前列表"),
     },
     bindings: [
       { id: "tpl-list-search-binding", elementId: ids.search, trigger: "search", flow: reloadFlow("tpl-list-search-flow", "search", ids.table) },
@@ -198,6 +226,10 @@ function listEditSchema(): Spec {
     heading: "tpl-edit-heading",
     toolbar: "tpl-edit-toolbar",
     create: "tpl-edit-create",
+    remove: "tpl-edit-remove",
+    import: "tpl-edit-import",
+    export: "tpl-edit-export",
+    saveTable: "tpl-edit-save-table",
     search: "tpl-edit-search",
     table: "tpl-edit-table",
     dialog: "tpl-edit-dialog",
@@ -212,22 +244,27 @@ function listEditSchema(): Spec {
     elements: {
       [ids.root]: {
         ...element("Stack", ids.root),
-        children: [ids.heading, ids.toolbar, ids.search, ids.table, ids.dialog],
+        children: [ids.heading, ids.search, ids.table, ids.dialog],
       },
       [ids.heading]: { ...element("Heading", ids.heading), props: { title: "列表", description: "" } },
-      [ids.toolbar]: { ...element("Row", ids.toolbar), children: [ids.create] },
+      [ids.toolbar]: { ...element("Toolbar", ids.toolbar), children: [ids.create, ids.remove, ids.import, ids.export, ids.saveTable] },
       [ids.create]: {
         ...element("Button", ids.create),
         props: { title: "新增", description: "", action: "create" },
       },
+      [ids.remove]: toolbarButton(ids.remove, "删除", "remove", "删除选中行"),
+      [ids.import]: toolbarButton(ids.import, "导入", "import", "导入 CSV 到当前列表"),
+      [ids.export]: toolbarButton(ids.export, "导出", "export", "导出当前列表"),
+      [ids.saveTable]: toolbarButton(ids.saveTable, "保存", "save", "保存勾选行里已修改的部分"),
       [ids.search]: element("SearchBar", ids.search),
       [ids.table]: {
         ...table,
         props: {
           ...table.props,
+          inlineEdit: true,
           columns: [
-            { title: "名称", dataIndex: "name" },
-            { title: "状态", dataIndex: "status" },
+            { title: "名称", dataIndex: "name", widget: "input" },
+            { title: "状态", dataIndex: "status", widget: "input" },
             {
               title: "操作",
               dataIndex: "actions",
@@ -240,6 +277,7 @@ function listEditSchema(): Spec {
           ],
           source: { url: "", method: "GET" },
         },
+        children: [ids.toolbar],
       },
       [ids.dialog]: {
         ...element("Dialog", ids.dialog),
@@ -340,7 +378,7 @@ export const builtinTemplates: {
   {
     key: "list-search",
     name: "查询列表",
-    description: "标题、搜索栏和表格。查询和重置都会重新加载表格。",
+    description: "标题、搜索栏和带工具栏的表格。查询和重置都会重新加载表格。工具栏可新增、删除和导出。",
     category: "list",
     schema: listSearchSchema(),
     slots: [
@@ -351,7 +389,7 @@ export const builtinTemplates: {
   {
     key: "list-edit",
     name: "查询列表 + 编辑弹窗",
-    description: "在查询列表上加新增按钮、操作列和带表单的编辑弹窗。新增打开空表单，编辑把这一行填进表单，保存先校验再提交，成功后关闭弹窗并刷新表格。",
+    description: "在查询列表上加表格工具栏、操作列和带表单的编辑弹窗。新增打开空表单，编辑把这一行填进表单，保存先校验再提交，成功后关闭弹窗并刷新表格。",
     category: "list",
     schema: listEditSchema(),
     slots: [

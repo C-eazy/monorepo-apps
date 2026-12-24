@@ -110,7 +110,7 @@ function columnFromField(field: PulledField): Column {
   const column: Column = {
     title: field.label || field.name,
     dataIndex: field.name,
-    widget: type === "boolean" ? "switch" : "text",
+    widget: type === "boolean" ? "switch" : "input",
   };
   if (type === "datetime") {
     column.formatter = "datetime";
@@ -496,7 +496,7 @@ function ColumnDialog({
           onClick={() =>
             setDraft((current) => {
               const index = flatten(current).length + 1;
-              return [...current, { title: "新字段", dataIndex: `field${index}`, widget: "text" }];
+              return [...current, { title: "新字段", dataIndex: `field${index}`, widget: "input" }];
             })
           }
         >

@@ -18,6 +18,7 @@ import {
 } from "./materials.schemas";
 import { DuplicateMaterialDto, MaterialBatchDeleteDto, MaterialBatchPatchDto, MaterialBatchWriteDto } from "./materials.swagger";
 import { BizApi } from "../../apis/biz-api.decorator";
+import { ExportJobsService } from "../export-jobs/export-jobs.service";
 import { materialListFields, MaterialsService } from "./materials.service";
 
 const idPipe = new ZodValidationPipe(MaterialIdSchema);
@@ -31,7 +32,10 @@ const duplicatePipe = new ZodValidationPipe(DuplicateMaterialSchema);
 @BizApi("物料")
 @Controller("materials")
 export class MaterialsController {
-  constructor(private readonly materials: MaterialsService) {}
+  constructor(
+    private readonly materials: MaterialsService,
+    private readonly exportJobs: ExportJobsService,
+  ) {}
 
   @Post("query")
   @HttpCode(200)
@@ -44,6 +48,17 @@ export class MaterialsController {
   @UseFieldList(materialListFields)
   query(@CurrentUser() user: ClientSession, @Body() body: Record<string, unknown>) {
     return this.materials.list(body, user);
+  }
+
+  @Post("export")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "导出物料",
+    description: "按当前筛选提交异步导出。请求体沿用列表筛选，可指定 columns、fileType、filename、menuName。超过上限时拒绝。完成后通过导出任务下载文件。",
+  })
+  @ListQuery(materialListFields)
+  export(@CurrentUser() user: ClientSession, @Body() body: Record<string, unknown>) {
+    return this.exportJobs.submit("materials", body, user);
   }
 
   @Get("overview")

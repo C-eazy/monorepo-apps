@@ -224,6 +224,20 @@ export type FlowForms = {
   validate: (id: string) => Promise<Record<string, unknown>>;
 };
 
+export type FlowTables = {
+  validate: (id: string) => Record<string, unknown>[];
+  writeRow: (
+    id: string,
+    probe: { key?: string; row?: Record<string, unknown> },
+    patch: Record<string, unknown>,
+  ) => Record<string, unknown>;
+  addRow: (id: string, patch?: Record<string, unknown>) => Record<string, unknown>;
+  removeRows: (id: string) => Promise<Record<string, unknown>[]>;
+  exportRows: (id: string) => Promise<{ count: number }>;
+  importRows: (id: string) => Promise<{ count: number }>;
+  saveRows: (id: string) => Promise<Record<string, unknown>[]>;
+};
+
 function headerMap(value: unknown) {
   if (value == null || value === "") {
     return {};
@@ -346,6 +360,8 @@ async function runAction(
   skipEffects: boolean,
   dialogs?: { open: (id: string) => void; close: (id: string) => void },
   forms?: FlowForms,
+  tables?: FlowTables,
+  row?: unknown,
 ): Promise<ActionOutcome> {
   if (action === "reload") {
     const query = asQuery(fields.query);
@@ -457,6 +473,93 @@ async function runAction(
     }
     return { value: await forms.validate(id), branch: "成功" };
   }
+  if (
+    action === "validateTable" ||
+    action === "writeRow" ||
+    action === "addRow" ||
+    action === "deleteRow" ||
+    action === "exportTable" ||
+    action === "importTable" ||
+    action === "saveTable"
+  ) {
+    const id = String(fields.table ?? "").trim();
+    if (!id) {
+      throw new Error("请选择表格");
+    }
+    if (action === "validateTable") {
+      if (skipEffects) {
+        return { value: { preview: true, table: id }, branch: "成功" };
+      }
+      if (!tables) {
+        throw new Error("当前页面不能校验表格");
+      }
+      return { value: tables.validate(id), branch: "成功" };
+    }
+    if (action === "addRow") {
+      const raw = typeof fields.data === "string" ? parseLiteral(fields.data) : fields.data;
+      if (raw != null && raw !== "" && (typeof raw !== "object" || Array.isArray(raw))) {
+        throw new Error("新增行的数据要是对象");
+      }
+      const patch = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+      if (skipEffects) {
+        return { value: { preview: true, table: id, data: patch }, branch: "成功" };
+      }
+      if (!tables) {
+        throw new Error("当前页面不能新增行");
+      }
+      return { value: tables.addRow(id, patch), branch: "成功" };
+    }
+    if (action === "deleteRow") {
+      if (skipEffects) {
+        return { value: { preview: true, table: id }, branch: "成功" };
+      }
+      if (!tables) {
+        throw new Error("当前页面不能删除行");
+      }
+      return { value: await tables.removeRows(id), branch: "成功" };
+    }
+    if (action === "exportTable") {
+      if (skipEffects) {
+        return { value: { preview: true, table: id }, branch: "成功" };
+      }
+      if (!tables) {
+        throw new Error("当前页面不能导出");
+      }
+      return { value: await tables.exportRows(id), branch: "成功" };
+    }
+    if (action === "importTable") {
+      if (skipEffects) {
+        return { value: { preview: true, table: id }, branch: "成功" };
+      }
+      if (!tables) {
+        throw new Error("当前页面不能导入");
+      }
+      return { value: await tables.importRows(id), branch: "成功" };
+    }
+    if (action === "saveTable") {
+      if (skipEffects) {
+        return { value: { preview: true, table: id }, branch: "成功" };
+      }
+      if (!tables) {
+        throw new Error("当前页面不能保存");
+      }
+      return { value: await tables.saveRows(id), branch: "成功" };
+    }
+    const raw = typeof fields.data === "string" ? parseLiteral(fields.data) : fields.data;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error("写入当前行的数据要是对象");
+    }
+    const patch = raw as Record<string, unknown>;
+    const key = fields.key == null ? "" : String(fields.key).trim();
+    const current = row && typeof row === "object" && !Array.isArray(row) ? (row as Record<string, unknown>) : undefined;
+    if (skipEffects) {
+      return { value: { preview: true, table: id, data: patch, key: key || undefined }, branch: "成功" };
+    }
+    if (!tables) {
+      throw new Error("当前页面不能写入表格");
+    }
+    return { value: tables.writeRow(id, { key: key || undefined, row: current }, patch), branch: "成功" };
+  }
   if (action === "subflow") {
     return { value: undefined, branch: "成功" };
   }
@@ -513,6 +616,7 @@ export async function executeFlow({
   getFlow,
   dialogs,
   forms,
+  tables,
   stack = [],
 }: {
   flow: EventFlow;
@@ -528,6 +632,7 @@ export async function executeFlow({
   getFlow?: (id: string) => EventFlow | undefined;
   dialogs?: { open: (id: string) => void; close: (id: string) => void };
   forms?: FlowForms;
+  tables?: FlowTables;
   stack?: string[];
 }): Promise<FlowTraceStep[]> {
   const nodes = flow.nodes ?? [];
@@ -619,6 +724,7 @@ export async function executeFlow({
           getFlow,
           dialogs,
           forms,
+          tables,
           stack: flowStack,
         });
         trace.push(...childSteps.map((step) => ({ ...step, label: `${child.name} / ${step.label}` })));
@@ -640,7 +746,7 @@ export async function executeFlow({
       }
     } else if (node.kind === "action") {
       try {
-        outcome = await runAction(node.action ?? "", fields, currentSourceId, registry, writeState, skipEffects, dialogs, forms);
+        outcome = await runAction(node.action ?? "", fields, currentSourceId, registry, writeState, skipEffects, dialogs, forms, tables, row);
         if (branchAssumption && assume && !branchAssumption.used && (node.action === "reload" || node.action === "request")) {
           branchAssumption.used = true;
           outcome = {
@@ -743,7 +849,7 @@ export async function executeFlow({
     }
     const active = activeHandle.get(id);
     const outgoing = edges.filter((item) => item.source === id && (!active || !item.sourceHandle || item.sourceHandle === active));
-    if (failureMessage.has(id) && outgoing.length === 0 && !preview && node.action !== "validateForm") {
+      if (failureMessage.has(id) && outgoing.length === 0 && !preview && node.action !== "validateForm" && node.action !== "validateTable") {
       registry.get(currentSourceId)?.setError(failureMessage.get(id) ?? "执行失败");
     }
     for (const edge of outgoing) {

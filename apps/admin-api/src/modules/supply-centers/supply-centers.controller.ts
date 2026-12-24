@@ -16,6 +16,7 @@ import {
   type SupplyCenterBatchWrite,
 } from "./supply-centers.schemas";
 import { SupplyCenterBatchDeleteDto, SupplyCenterBatchPatchDto, SupplyCenterBatchWriteDto } from "./supply-centers.swagger";
+import { ExportJobsService } from "../export-jobs/export-jobs.service";
 import { supplyCenterListFields, SupplyCentersService } from "./supply-centers.service";
 
 const idPipe = new ZodValidationPipe(SupplyCenterIdSchema);
@@ -28,7 +29,10 @@ const batchDeletePipe = new ZodValidationPipe(SupplyCenterBatchDeleteSchema);
 @BizApi("供应中心")
 @Controller("supplyCenters")
 export class SupplyCentersController {
-  constructor(private readonly supplyCenters: SupplyCentersService) {}
+  constructor(
+    private readonly supplyCenters: SupplyCentersService,
+    private readonly exportJobs: ExportJobsService,
+  ) {}
 
   @Post("query")
   @HttpCode(200)
@@ -41,6 +45,17 @@ export class SupplyCentersController {
   @UseFieldList(supplyCenterListFields)
   query(@CurrentUser() user: ClientSession, @Body() body: Record<string, unknown>) {
     return this.supplyCenters.list(body, user);
+  }
+
+  @Post("export")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "导出供应中心",
+    description: "按当前筛选提交异步导出。请求体沿用列表筛选，可指定 columns、fileType、filename、menuName。超过上限时拒绝。完成后通过导出任务下载文件。",
+  })
+  @ListQuery(supplyCenterListFields)
+  export(@CurrentUser() user: ClientSession, @Body() body: Record<string, unknown>) {
+    return this.exportJobs.submit("supplyCenters", body, user);
   }
 
   @Get(":id")

@@ -5,7 +5,7 @@ import { DiscoveryService, MetadataScanner, Reflector } from "@nestjs/core";
 import { LIST_QUERY_FIELDS, USE_FIELD_LIST, type ListFields } from "../common/list-query";
 import { BIZ_API } from "./biz-api.decorator";
 
-export type ApiKind = "list" | "detail" | "write" | "overview";
+export type ApiKind = "list" | "detail" | "write" | "overview" | "export";
 
 export type ApiCatalogItem = {
   id: string;
@@ -64,6 +64,18 @@ function describe(resource: string, handler: string, method: ApiCatalogItem["met
   const leaf = path.split("/").filter(Boolean).at(-1) ?? "";
   if (method === "GET" && (handler === "overview" || leaf === "overview")) {
     return { kind: "overview" as const, name: `${resource}汇总` };
+  }
+  if (handler === "export" || leaf === "export") {
+    return { kind: "export" as const, name: `导出${resource}` };
+  }
+  if (handler === "upload" || leaf === "upload") {
+    return { kind: "export" as const, name: `上传${resource}` };
+  }
+  if (handler === "events" || leaf === "events") {
+    return { kind: "detail" as const, name: `${resource}推送` };
+  }
+  if (leaf === "file") {
+    return { kind: "detail" as const, name: `${resource}文件` };
   }
   if ((method === "GET" && !path.includes(":")) || (method === "POST" && (handler === "query" || leaf === "query"))) {
     return { kind: "list" as const, name: `${resource}列表` };

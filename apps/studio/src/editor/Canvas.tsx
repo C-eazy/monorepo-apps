@@ -23,6 +23,7 @@ import {
   sampleTreeRecords,
   nestTreeRecords,
   Table,
+  Toolbar,
   usePageDataContext,
 } from "@ai-admin/component-kit";
 import { readChildren, type Spec, type SpecElement } from "@ai-admin/page-schema";
@@ -210,9 +211,10 @@ function CanvasNode({
   const fill = fillsWidth(element, parent);
   const overBefore = over?.id === beforeId;
   const overInto = over?.id === intoId;
+  const isTable = element.type === "Table" || element.type === "TreeTable";
 
   const showFrame =
-    childIds !== null && (childIds.length === 0 || selected || overInto);
+    childIds !== null && !isTable && (childIds.length === 0 || selected || overInto);
 
   return (
     <div
@@ -261,7 +263,30 @@ function CanvasNode({
           </button>
         ) : null}
       </div>
-      {isLayout && childIds ? (
+      {isTable && childIds ? (
+        <div
+          ref={into.setNodeRef}
+          className={`rounded-md ${overInto ? "ring-2 ring-[#1677ff]" : ""}`}
+        >
+          {element.type === "Table" ? (
+            <PageDataProvider id={element.id} source={element.props.source} role="table">
+              <TableLeaf
+                id={element.id}
+                props={element.props}
+                toolbar={tableToolbar(childIds, selected, overInto, spec, id, depth, selectedId, onSelect, onRemove)}
+              />
+            </PageDataProvider>
+          ) : (
+            <PageDataProvider id={element.id} source={element.props.source} role="table" listMode="all">
+              <TreeTableLeaf
+                id={element.id}
+                props={element.props}
+                toolbar={tableToolbar(childIds, selected, overInto, spec, id, depth, selectedId, onSelect, onRemove)}
+              />
+            </PageDataProvider>
+          )}
+        </div>
+      ) : isLayout && childIds ? (
         <div
           ref={into.setNodeRef}
           className={`rounded-md ${showFrame ? "border border-dashed px-3 py-3" : ""} ${
@@ -323,23 +348,62 @@ function CanvasNode({
           )}
         </div>
       ) : (
-        <Leaf element={element} />
+        <Leaf spec={spec} element={element} />
       )}
     </div>
   );
 }
 
-function TableLeaf({ id, props }: { id: string; props: Extract<SpecElement, { type: "Table" }>["props"] }) {
+function tableToolbar(
+  childIds: string[],
+  selected: boolean,
+  overInto: boolean,
+  spec: Spec,
+  parentId: string,
+  depth: number,
+  selectedId: string | null,
+  onSelect: (id: string) => void,
+  onRemove: (id: string) => void,
+) {
+  if (childIds.length === 0) {
+    return selected || overInto ? <span className="text-xs text-muted-foreground">拖入工具栏</span> : null;
+  }
+  return childIds.map((childId, childIndex) => (
+    <CanvasNode
+      key={childId}
+      spec={spec}
+      id={childId}
+      parentId={parentId}
+      index={childIndex}
+      depth={depth + 1}
+      selectedId={selectedId}
+      onSelect={onSelect}
+      onRemove={onRemove}
+    />
+  ));
+}
+
+function TableLeaf({
+  id,
+  props,
+  toolbar,
+}: {
+  id: string;
+  props: Extract<SpecElement, { type: "Table" }>["props"];
+  toolbar?: ReactNode;
+}) {
   const data = usePageDataContext();
   const runner = useEventRunner();
   return (
     <div>
       {data.error ? <p className="mb-2 text-xs text-[#cf1322]">{data.error}</p> : null}
       <Table
+        id={id}
         props={props}
         records={data.active || data.filled ? data.records : []}
         total={data.active || data.filled ? data.total : undefined}
         loading={data.loading}
+        toolbar={toolbar}
         onPageChange={data.active ? data.changePage : undefined}
         onRefresh={data.active ? () => void data.reload() : undefined}
         onCellClick={(cell) => {
@@ -347,12 +411,25 @@ function TableLeaf({ id, props }: { id: string; props: Extract<SpecElement, { ty
             void runner.run(id, "cellClick", cell, data.sourceId, cell.record);
           }
         }}
+        onCellChange={(cell) => {
+          if (runner.has(id, "change")) {
+            void runner.run(id, "change", cell, data.sourceId, cell.record);
+          }
+        }}
       />
     </div>
   );
 }
 
-function TreeTableLeaf({ id, props }: { id: string; props: Extract<SpecElement, { type: "TreeTable" }>["props"] }) {
+function TreeTableLeaf({
+  id,
+  props,
+  toolbar,
+}: {
+  id: string;
+  props: Extract<SpecElement, { type: "TreeTable" }>["props"];
+  toolbar?: ReactNode;
+}) {
   const data = usePageDataContext();
   const runner = useEventRunner();
   const sourceRecords = data.active || data.filled ? data.records : sampleTreeRecords;
@@ -361,15 +438,25 @@ function TreeTableLeaf({ id, props }: { id: string; props: Extract<SpecElement, 
     <div>
       {data.error ? <p className="mb-2 text-xs text-[#cf1322]">{data.error}</p> : null}
       <Table
+        id={id}
         props={props}
         treeField={props.treeField}
+        rowKey={props.rowKey ?? props.nodeKey}
+        parentField={props.parentField}
+        childrenKey={props.childrenKey}
         records={records}
         total={records.length}
         loading={data.loading}
+        toolbar={toolbar}
         onRefresh={data.active ? () => void data.reload() : undefined}
         onCellClick={(cell) => {
           if (runner.has(id, "cellClick")) {
             void runner.run(id, "cellClick", cell, data.sourceId, cell.record);
+          }
+        }}
+        onCellChange={(cell) => {
+          if (runner.has(id, "change")) {
+            void runner.run(id, "change", cell, data.sourceId, cell.record);
           }
         }}
       />
@@ -380,6 +467,9 @@ function TreeTableLeaf({ id, props }: { id: string; props: Extract<SpecElement, 
 function fillsWidth(element: SpecElement, parent: SpecElement | null) {
   if (parent?.type === "Grid") {
     return true;
+  }
+  if (parent?.type === "Toolbar" && element.type === "Button") {
+    return false;
   }
   const horizontal =
     parent?.type === "Row" ||
@@ -419,12 +509,14 @@ function LayoutBody({
           <div className="flex flex-col gap-3">{children}</div>
         </PageDataProvider>
       );
+    case "Toolbar":
+      return <Toolbar props={element.props}>{children}</Toolbar>;
     default:
       return <>{children}</>;
   }
 }
 
-function Leaf({ element }: { element: SpecElement }) {
+function Leaf({ element }: { spec: Spec; element: SpecElement }) {
   const data = usePageDataContext();
   const registry = useSourceRegistry();
   const runner = useEventRunner();
@@ -439,14 +531,7 @@ function Leaf({ element }: { element: SpecElement }) {
       return <Heading props={element.props} />;
     case "Button":
       return (
-        <Button
-          props={element.props}
-          onAction={() => {
-            if (runner.has(element.id, "click")) {
-              return runner.run(element.id, "click", { action: element.props.action }, data.sourceId);
-            }
-          }}
-        />
+        <Button props={element.props} design />
       );
     case "SearchBar":
       return (
@@ -457,18 +542,6 @@ function Leaf({ element }: { element: SpecElement }) {
       );
     case "Form":
       return <PageForm id={element.id} props={element.props} />;
-    case "Table":
-      return (
-        <PageDataProvider id={element.id} source={element.props.source} role="table">
-          <TableLeaf id={element.id} props={element.props} />
-        </PageDataProvider>
-      );
-    case "TreeTable":
-      return (
-        <PageDataProvider id={element.id} source={element.props.source} role="table" listMode="all">
-          <TreeTableLeaf id={element.id} props={element.props} />
-        </PageDataProvider>
-      );
     case "Gantt":
       return (
         <Gantt

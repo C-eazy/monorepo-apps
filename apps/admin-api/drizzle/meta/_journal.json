@@ -29,6 +29,20 @@
       "when": 1798075290793,
       "tag": "0003_keen_tombstone",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798096299327,
+      "tag": "0004_fresh_captain_flint",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798097888217,
+      "tag": "0005_furry_shockwave",
+      "breakpoints": true
     }
   ]
 }

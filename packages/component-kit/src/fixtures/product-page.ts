@@ -108,6 +108,7 @@ export const sampleTable = {
     showSummary: true,
     height: 320,
     hoverColor: "#f5f5f5",
+    inlineEdit: true,
   },
   children: [],
 } satisfies SpecElement;

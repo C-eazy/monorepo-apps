@@ -28,6 +28,7 @@ export function TablePanel({
   onPageChange,
   onRefresh,
   onAction,
+  onCellClick,
 }: {
   title: string;
   actions?: TablePanelAction[];
@@ -43,6 +44,7 @@ export function TablePanel({
   onPageChange?: (page: number, pageSize: number) => void;
   onRefresh?: () => void | Promise<unknown>;
   onAction?: (label: string, record: Record<string, unknown>) => void;
+  onCellClick?: (cell: { field: string; row: number; value: unknown; record?: Record<string, unknown> }) => void;
 }) {
   const props: TableProps = {
     title: "",
@@ -53,6 +55,7 @@ export function TablePanel({
     rowSelection: "none",
     showIndex: !treeField,
     height,
+    inlineEdit: true,
   };
   return (
     <Card props={{ title }}>
@@ -80,9 +83,10 @@ export function TablePanel({
         onPageChange={onPageChange}
         onRefresh={onRefresh}
         onCellClick={(cell) => {
-          if (cell.field === "actions" && typeof cell.value === "string" && cell.record) {
-            onAction?.(cell.value, cell.record);
+          if (cell.record && cell.field === "actions" && cell.value) {
+            onAction?.(String(Array.isArray(cell.value) ? cell.value[0] ?? "" : cell.value), cell.record);
           }
+          onCellClick?.(cell);
         }}
       />
     </Card>

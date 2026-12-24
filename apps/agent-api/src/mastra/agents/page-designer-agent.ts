@@ -28,14 +28,26 @@ const COMPONENT_TEMPLATES: Record<string, unknown> = {
       title: "用户列表",
       description: "展示用户数据",
       columns: [
-        { title: "用户名", dataIndex: "username" },
-        { title: "手机号", dataIndex: "phone" },
-        { title: "用户状态", dataIndex: "status" },
+        { title: "用户名", dataIndex: "username", widget: "input" },
+        { title: "手机号", dataIndex: "phone", widget: "input" },
+        { title: "用户状态", dataIndex: "status", widget: "input" },
         { title: "创建时间", dataIndex: "createdAt", formatter: "datetime" },
       ],
       pagination: true,
+      inlineEdit: true,
+      rowSelection: "checkbox",
     },
-    children: [],
+    children: ["7a1c2d33-4e5f-6789-abcd-ef0123456789"],
+  },
+  Toolbar: {
+    id: "7a1c2d33-4e5f-6789-abcd-ef0123456789",
+    type: "Toolbar",
+    props: { align: "start", gap: 8 },
+    children: [
+      "8b2d3e44-5f60-789a-bcde-f01234567890",
+      "9c3e4f55-6071-89ab-cdef-012345678901",
+      "0d4f5066-7182-9abc-def0-123456789012",
+    ],
   },
   SearchBar: {
     id: "3d8a2c66-1e4a-4b93-c7f5-0a4e9d2f6c38",
@@ -218,14 +230,13 @@ state 是页面共享变量，按名称存成对象，例如 { "overview": {}, "
 2. 必须根据用户需求选择组件，
    并查询对应组件详情。
 
-3. 根节点是 Stack。需要横排用 Row，竖排用 Column，多列用 Grid，分组用 Card。一块区域单独接接口时用 Service。标题用 Heading，搜索用 SearchBar，列表用 Table，操作用 Button。
+3. 根节点是 Stack。需要横排用 Row，竖排用 Column，多列用 Grid，分组用 Card。一块区域单独接接口时用 Service。标题用 Heading，搜索用 SearchBar，列表用 Table，操作用 Button。Toolbar 只能放在 Table 或 TreeTable 里，显示在标题行左侧，子节点只能是 Button。
 
 4. 如果用户要求搜索功能，必须生成 SearchBar。
 
-5. 如果用户要求数据列表，必须生成 Table。
+5. 如果用户要求数据列表，必须生成 Table。表格默认 inlineEdit 为 true。需要行内编辑的列用 input、select、date 或 switch。rowSelection 默认 checkbox，改动的行和新增的行会自动勾上，保存只提交勾选行里已修改的部分。改过的单元格左上角显示红色角标。表格 source 是列表接口。apis.create、apis.update、apis.remove、apis.export 分别是新增、修改、删除、导出接口。知道资源地址时一并写上，例如列表 `/api/supplyCenters/query` 对应新增 POST `/api/supplyCenters`、修改 PUT `/api/supplyCenters`、删除 DELETE `/api/supplyCenters`、导出 POST `/api/supplyCenters/export`。
 
-6. 如果用户要求新增、编辑等操作，
-   必须生成对应 Button。
+6. 如果用户要求新增、删除、导入、导出、保存，把对应 Button 放进表格的 Toolbar。action 分别用 add、remove、import、export、save。新增用 variant primary，其余用 default。未绑点击事件时，这些 action 会走表格默认行为，接口配在表格 apis 上，不配在按钮上。特殊逻辑再给按钮绑点击事件，绑定后只跑自定义流程。其他操作按钮仍要生成，并按需要绑事件。
 
 7. 不允许遗漏用户明确要求的组件。
 

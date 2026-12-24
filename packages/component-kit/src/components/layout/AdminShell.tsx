@@ -101,6 +101,7 @@ export function AdminShell({
   activeKey,
   homeKey,
   user,
+  headerExtra,
   onNavigate,
   onLogout,
   children,
@@ -110,6 +111,7 @@ export function AdminShell({
   activeKey: string;
   homeKey?: string;
   user?: ReactNode;
+  headerExtra?: ReactNode;
   onNavigate: (key: string) => void;
   /** 传了才在用户名下拉里显示“退出登录” */
   onLogout?: () => void;
@@ -258,15 +260,18 @@ export function AdminShell({
                 })}
               </nav>
             </div>
-            {typeof user === "string" && onLogout ? (
-              <Dropdown trigger={["click"]} menu={{ items: [{ key: "logout", label: "退出登录" }], onClick: () => onLogout() }}>
-                {userChip}
-              </Dropdown>
-            ) : typeof user === "string" ? (
-              userChip
-            ) : (
-              user
-            )}
+            <div className="flex items-center gap-3">
+              {headerExtra}
+              {typeof user === "string" && onLogout ? (
+                <Dropdown trigger={["click"]} menu={{ items: [{ key: "logout", label: "退出登录" }], onClick: () => onLogout() }}>
+                  {userChip}
+                </Dropdown>
+              ) : typeof user === "string" ? (
+                userChip
+              ) : (
+                user
+              )}
+            </div>
           </Layout.Header>
           <div className="admin-shell-tabs">
             <Tabs

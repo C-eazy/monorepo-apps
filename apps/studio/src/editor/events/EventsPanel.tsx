@@ -59,6 +59,9 @@ function flowDialogs(spec: Spec): FlowTarget[] {
     if (element.type === "Form") {
       return [{ id: element.id, label: element.props.title || "表单", kind: "form" }];
     }
+    if (element.type === "Table" || element.type === "TreeTable") {
+      return [{ id: element.id, label: element.props.title || "表格", kind: "table" }];
+    }
     return [];
   });
 }

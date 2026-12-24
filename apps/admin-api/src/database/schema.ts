@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigserial, boolean, date, integer, pgSchema, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { bigserial, boolean, date, integer, pgSchema, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 const biz = pgSchema("biz");
 
@@ -104,3 +104,108 @@ export const mdSupplyCenter = biz.table(
       .where(sql`${table.deleteFlag} = false`),
   ],
 );
+
+export const mdSupplyUnit = biz.table(
+  "md_supply_unit",
+  {
+    // 计划工厂 ID
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    // 计划工厂编号。同一租户下，未删除的编号唯一
+    supplyUnitCode: varchar("supply_unit_code", { length: 20 }).notNull(),
+    // 计划工厂名称
+    supplyUnitName: varchar("supply_unit_name", { length: 100 }).notNull(),
+    // 计划工厂简称。为空表示未填写简称
+    supplyUnitAbbName: varchar("supply_unit_abb_name", { length: 50 }),
+    // 计划工厂类型。FGWH 成品仓库，RMCWH 原材料央仓，FGP 整机工厂，SPP 半成品工厂。为空表示未指定类型
+    supplyUnitType: varchar("supply_unit_type", { length: 20 }),
+    // 计划单元全局生产日历。为空表示未指定生产日历
+    productionCalendar: varchar("production_calendar", { length: 50 }),
+    // 生效日期
+    effectiveStartDate: date("effective_start_date").notNull(),
+    // 失效日期。为空表示尚未失效
+    effectiveEndDate: date("effective_end_date"),
+    // 参考计划工厂编号。为空表示没有参考计划工厂
+    refUnitCode: varchar("ref_unit_code", { length: 20 }),
+    // 供应中心编号。为空表示未指定供应中心
+    supplyCenter: varchar("supply_center", { length: 20 }),
+    // 需求区域。为空表示未指定需求区域
+    demandArea: varchar("demand_area", { length: 50 }),
+    // ERP 公司代码。为空表示未填写
+    erpCompanyCode: varchar("erp_company_code", { length: 100 }),
+    // ERP 工厂代码。为空表示未填写
+    erpPlantCode: varchar("erp_plant_code", { length: 100 }),
+    // ERP 地点代码。为空表示未填写
+    erpLocationCode: varchar("erp_location_code", { length: 100 }),
+    // 主数据单元标识。true 表示该单元只承载物料主数据、不运行业务。同一租户未删除数据里最多一个为 true。默认 false
+    masterDataFlag: boolean("master_data_flag").notNull().default(false),
+    // 逐步中止标识。true 表示逐步中止，false 表示未中止。为空表示尚未标记
+    phaseOutFlag: boolean("phase_out_flag"),
+    // 供应商编码。为空表示未指定供应商
+    supplierCode: varchar("supplier_code", { length: 100 }),
+    // 供应商名称。为空表示未填写供应商名称
+    supplierName: varchar("supplier_name", { length: 200 }),
+    // 供应商地址。为空表示未填写供应商地址
+    supplierAddress: varchar("supplier_address", { length: 500 }),
+    // 删除标识。true 表示已删除，默认 false
+    deleteFlag: boolean("delete_flag").notNull().default(false),
+    // 租户 ID。查询和写入都按这个字段隔离
+    tenantId: varchar("tenant_id", { length: 64 }).notNull(),
+    // 创建人 ID。为空表示系统写入或未记录创建人
+    createdBy: varchar("created_by", { length: 64 }),
+    // 最近修改人 ID。为空表示尚未记录修改人
+    lastUpdatedBy: varchar("last_updated_by", { length: 64 }),
+    // 创建时间
+    creationDate: timestamp("creation_date", { withTimezone: true }).defaultNow().notNull(),
+    // 最近修改时间
+    lastUpdateDate: timestamp("last_update_date", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("md_supply_unit_code_tenant")
+      .on(table.supplyUnitCode, table.tenantId)
+      .where(sql`${table.deleteFlag} = false`),
+    uniqueIndex("md_supply_unit_master_tenant")
+      .on(table.tenantId)
+      .where(sql`${table.masterDataFlag} = true AND ${table.deleteFlag} = false`),
+  ],
+);
+
+export const exportJob = biz.table("export_job", {
+  // 导出任务 ID
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  // 租户 ID。查询和下载都按这个字段隔离
+  tenantId: varchar("tenant_id", { length: 64 }).notNull(),
+  // 提交人 ID。我的导出只返回当前登录人的任务
+  createdBy: varchar("created_by", { length: 64 }).notNull(),
+  // 提交人名称。为空表示会话里没有名称
+  createdByName: varchar("created_by_name", { length: 100 }),
+  // 业务资源。materials 物料，supplyCenters 供应中心，supplyUnits 计划工厂
+  resource: varchar("resource", { length: 40 }).notNull(),
+  // 菜单名称。列表里用来区分从哪个页面提交
+  menuName: varchar("menu_name", { length: 100 }).notNull(),
+  // 附件名称，含扩展名
+  filename: varchar("filename", { length: 200 }).notNull(),
+  // 文件类型。xlsx 或 csv
+  fileType: varchar("file_type", { length: 10 }).notNull(),
+  // 附件大小，单位字节。为空表示文件尚未生成
+  fileSize: integer("file_size"),
+  // 生成后的文件路径。为空表示文件尚未生成
+  filePath: varchar("file_path", { length: 500 }),
+  // 任务状态。pending 排队，running 运行中，success 成功，failed 失败
+  status: varchar("status", { length: 20 }).notNull().default("pending"),
+  // 运行说明。失败时写原因，成功时写完成说明。为空表示尚未结束
+  message: varchar("message", { length: 500 }),
+  // 运行时长，单位毫秒。为空表示尚未结束
+  durationMs: integer("duration_ms"),
+  // 提交时的筛选和导出参数，JSON 文本
+  requestBody: text("request_body").notNull(),
+  // 开始运行时间。为空表示尚未开始
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  // 结束时间。为空表示尚未结束
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  // 最近修改人 ID。为空表示尚未记录修改人
+  lastUpdatedBy: varchar("last_updated_by", { length: 64 }),
+  // 创建时间，也是提交时间
+  creationDate: timestamp("creation_date", { withTimezone: true }).defaultNow().notNull(),
+  // 最近修改时间
+  lastUpdateDate: timestamp("last_update_date", { withTimezone: true }).defaultNow().notNull(),
+});

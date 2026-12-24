@@ -2,11 +2,11 @@
 
 页面生成服务。基于 [Mastra](https://mastra.ai)，`mastra dev` 默认端口 `4111`。
 
-`pageDesignerAgent` 根据自然语言需求和组件目录生成页面 Spec。结构或业务校验不通过时最多自动修 3 次。对外提供 `POST /pages/generate`。
+`pageDesignerAgent` 根据自然语言需求和组件目录生成页面 Spec。结构或业务校验不通过时最多自动修 3 次。生成结果必须能被 `@ai-admin/page-schema` 的 `SpecSchema` 解析。
 
 仓库里还留着 Mastra 模板自带的通用 Agent（本地工作区、记忆、定时任务）。运行时数据存在 PostgreSQL 数据库 `ai_admin_agent` 的 `mastra_runtime` schema。
 
-本包的 `AGENTS.md` 是给编码助手用的 Mastra 说明，和页面生成接口无关。
+本包的 `AGENTS.md` 是给编码助手用的 Mastra 说明，和页面生成无关。具体生成入口以代码里的路由为准。本文只写公共规则。
 
 ## 启动
 
@@ -34,36 +34,15 @@ pnpm dev:agent
 | `DATABASE_URL` | `postgresql://ai_admin:local_dev_password@localhost:5432/ai_admin_agent` |
 | `MASTRA_AUTO_DETECT_URL` | 设为 `true`。Studio 用浏览器当前地址访问 API，`127.0.0.1:4111` 和 `localhost:4111` 都能打开 |
 
-## 生成接口
+## 生成规则
 
-`POST /pages/generate`
-
-```json
-{
-  "requirement": "做一个用户查询列表，包含搜索和表格",
-  "requiredComponentTypes": ["SearchBar", "Table"]
-}
-```
-
-- `requirement`：5 到 5000 个字符。
-- `requiredComponentTypes`：可选，生成结果里必须出现的组件类型。
-
-成功时：
-
-```json
-{
-  "success": true,
-  "message": "页面生成成功",
-  "data": { "schema": { "root": "...", "elements": {} } }
-}
-```
-
-生成时会调用两个工具：
-
-- `get-component-catalog`：查组件目录
-- `get-component-detail`：查指定组件的属性和说明
-
-组件目录来自 `@ai-admin/page-schema`。
+- `requirement` 为 5 到 5000 个字符
+- `requiredComponentTypes` 可选，生成结果里必须出现这些组件类型
+- 成功时返回 `{ success, message, data.schema }`，`schema` 含 `root` 和 `elements`
+- 生成时调用 `get-component-catalog` 和 `get-component-detail`
+- 组件目录来自 `@ai-admin/page-schema`，不要在 Agent 里另写一份组件清单
+- 不要升级本包里的 Mastra 版本，除非单独安排
+- Agent、工具、工作流和评分器都注册到 `src/mastra/index.ts`
 
 ## 目录
 

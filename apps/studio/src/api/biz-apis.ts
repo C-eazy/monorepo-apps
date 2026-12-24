@@ -1,6 +1,6 @@
 import { request } from "./pages";
 
-export type BizApiKind = "list" | "detail" | "write" | "overview";
+export type BizApiKind = "list" | "detail" | "write" | "overview" | "export";
 
 export type BizApi = {
   id: string;
@@ -18,7 +18,7 @@ export type BizApi = {
   fields?: { name: string; label: string; type?: "text" | "enum" | "datetime" | "date" | "boolean" }[];
 };
 
-export type BizApiUsage = "list" | "options" | "source" | "event";
+export type BizApiUsage = "list" | "options" | "source" | "event" | "write" | "export";
 
 export function listBizApis() {
   return request<BizApi[]>("/apis");
@@ -30,6 +30,12 @@ export function apisForUsage(apis: BizApi[], usage: BizApiUsage) {
   }
   if (usage === "source") {
     return apis.filter((item) => item.kind === "list" || item.kind === "overview");
+  }
+  if (usage === "write") {
+    return apis.filter((item) => item.kind === "write");
+  }
+  if (usage === "export") {
+    return apis.filter((item) => item.kind === "export");
   }
   return apis.filter((item) => item.kind === "list");
 }

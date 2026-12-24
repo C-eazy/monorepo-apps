@@ -4,6 +4,8 @@
 
 保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里。页面和模板的读写会向 `permission-api` 核对设计器权限点。`/iam` 先检查当前用户权限，再转发到 `permission-api`。`/apis` 和目录里的业务路径先检查页面读写权限，再转发到 `admin-api`。发布页面时会向 `client-permission-api` 挂菜单，并按所选租户写入套餐和角色。
 
+具体路径、请求体和字段以 `GET /docs` 为准。本文只写公共规则。
+
 响应信封是 `{ code, msg, data, requestId, requestTime }`。成功时 `code` 为 `0`，失败时 `code` 与 HTTP 状态码一致。
 
 ## 启动
@@ -27,7 +29,7 @@ pnpm dev:page
 | `pnpm db:generate` | 根据 schema 生成迁移 |
 | `pnpm db:migrate` | 执行 `drizzle/` 里的迁移 |
 
-健康检查：`GET /health`。会检查数据库、`permission-api` 和 Keycloak。不健康时返回 `503`。
+健康检查：`GET /health`。会检查数据库、`permission-api` 和 Keycloak。不健康时返回 `503`。接口文档在 `http://127.0.0.1:4300/docs`。
 
 ## 环境变量
 
@@ -49,79 +51,90 @@ pnpm dev:page
 | `DIRECTORY_CLIENT_ID`、`DIRECTORY_CLIENT_SECRET` | Keycloak 当前 realm 专用服务账号，需要 realm-management 的 manage-users；本地开发可用 `KEYCLOAK_ADMIN_USERNAME`、`KEYCLOAK_ADMIN_PASSWORD` |
 | `SESSION_REVOKE_FILE` | 已退出会话的作废记录 |
 
-## 数据
+## 命名
+
+- 接口路径每一段用驼峰：`byKey`、`publishOptions`、`userRoles`。单段单词保持原样：`pages`、`templates`
+- 请求和返回字段用驼峰
+- 目录名、文件名用短横线
+- 表名、字段名用下划线：`page_versions`、`published_version`
+- Keycloak 回调 `backchannel-logout` 保持协议原路径
+
+Studio 调用时写成 `/api/pages`。管理端读取已发布页面写成 `/page-api/runtime/pages`。
+
+## 响应
+
+JSON 接口统一信封。SSE 和文件流按原样转发，已经发出响应头之后不要再套 JSON 信封。
+
+页面规格用 `@ai-admin/page-schema` 的 `SpecSchema` 校验。登录用 `@ai-admin/auth-kit`。
+
+## 登录和权限
+
+除登录、回调、健康检查、运行时已发布页面外，接口都要 Studio 会话。
+
+页面和模板按设计器权限点检查，并且可以落到具体页面或模板：
+
+| 权限点 | 用途 |
+| --- | --- |
+| `page.read` | 查看页面草稿和已发布内容 |
+| `page.write` | 新建、保存、恢复页面 |
+| `page.publish` | 发布页面 |
+| `page.delete` | 删除页面 |
+| `template.read` | 查看模板。从模板建页也要这项 |
+| `template.write` | 保存、发布、恢复、删除模板 |
+| `iam.read` | 查看授权和成员 |
+| `iam.grant` | 登记成员、授予或收回角色 |
+
+列表只返回当前用户有对应读权限的记录。
+
+## 页面和模板
+
+页面有草稿版本和已发布版本。保存草稿会升版本并留下快照。恢复历史版本会写成新的草稿版本。运行时只读已发布版本。
+
+创建页面可以提交完整 Spec，也可以提交 `{ schema, key?, templateId?, slots? }`。从模板创建时，用已发布模板填插槽。
+
+模板分类：`list`、`form`、`detail`。插槽目前可落在 SearchBar、Form、Table 上。新建页面只能套用已发布模板。
+
+启动时写入内置模板：`list-search`（查询列表）、`list-edit`（查询列表 + 编辑弹窗）、`detail`（详情）。内置模板如果还停在版本 1、从未被改过，会按代码里的最新内容刷新。
 
 | 表 | 内容 |
 | --- | --- |
 | `pages` / `page_versions` | 页面草稿、发布版本和历史快照 |
 | `page_templates` / `page_template_versions` | 模板、插槽和历史快照 |
 
-启动时写入内置模板：`list-search`（查询列表）、`list-edit`（查询列表 + 编辑弹窗）、`detail`（详情）。内置模板如果还停在版本 1、从未被改过，会按代码里的最新内容刷新。
+## 发布
 
-## 接口
+发布需要 `page.publish`。请求体是 `{ parentId, menuName, tenantIds }`。页面本身不带租户；发布后挂到管理端菜单，并按所选租户写入套餐和角色。页面路由用页面 `key`，写成 `/{key}`。
 
-除登录相关接口外，页面和模板接口都要求已登录，并按权限点检查。
+## 运行时
 
-### 登录 `/auth`
+`/runtime/pages` 给管理端读已发布页面，不校验 Studio 会话，也不返回草稿。
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/auth/login` | 跳转 Keycloak |
-| GET | `/auth/callback` | 登录回调 |
-| POST | `/auth/logout` | 退出 |
-| POST | `/auth/backchannel-logout` | Keycloak 后台退出通知 |
+## 代理
 
-### 当前用户 `/users`
+`/iam` 去掉前缀后转发到 `permission-api`。`GET` 需要 `iam.read`，其他方法需要 `iam.grant`。写入时带上当前用户的 `createdBySub`。
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/users/profile` | 当前用户，以及是否能管理授权 |
+`GET /apis` 需要 `page.read`，返回 `admin-api` 自动收集的业务接口目录。目录里的路径转到 `admin-api`，并带上 `x-studio-proxy`、`x-studio-sub`。`GET`、`POST .../query`、`POST .../export` 和 `POST .../upload` 需要 `page.read`，其他写操作需要 `page.write`。`DELETE` 的请求体也会带过去。SSE、附件上传和文件下载按原样转发。页面规格里写的是管理端地址，例如 `/api/materials/query`，Studio 预览时由这里转到业务服务。
 
-### 页面 `/pages`
+没有对应本地路由、也不在业务目录里的请求返回 404。
 
-| 方法 | 路径 | 权限 |
-| --- | --- | --- |
-| GET | `/pages` | `page.read` |
-| POST | `/pages` | `page.write`；从模板创建还要 `template.read` |
-| GET | `/pages/byKey/:key` | `page.read` |
-| GET | `/pages/:id` | `page.read` |
-| PUT | `/pages/:id` | `page.write` |
-| DELETE | `/pages/:id` | `page.delete` |
-| GET | `/pages/:id/publishOptions` | `page.publish`。返回可挂的目录、已绑套餐的租户和当前挂载 |
-| POST | `/pages/:id/publish` | `page.publish`。请求体 `{ parentId, menuName, tenantIds }`，发布后挂到管理端菜单 |
-| GET | `/pages/:id/published` | `page.read` |
-| GET | `/pages/:id/versions` | `page.read` |
-| POST | `/pages/:id/versions/:version/restore` | `page.write` |
+## 平台账号
 
-创建页面可以提交完整 Spec，也可以提交 `{ schema, key?, templateId?, slots? }`。
+登记已有账号需要 `iam.grant`。查看完整账号目录、新建账号、全局启停，必须同时具备 `iam.grant` 和 `ACCOUNT_ADMIN_SUBS` 白名单资格。新账号使用临时密码，首次登录必须修改。全局停用触发 Keycloak 注销，两个应用依赖后台退出通知撤销会话。Studio 成员停用只影响 Studio。
 
-### 模板 `/pages/templates`
+## 建表
 
-| 方法 | 路径 | 权限 |
-| --- | --- | --- |
-| GET | `/pages/templates` | `template.read` |
-| POST | `/pages/templates` | `template.write` |
-| GET | `/pages/templates/:id` | `template.read` |
-| PUT | `/pages/templates/:id` | `template.write` |
-| PUT | `/pages/templates/:id/meta` | `template.write` |
-| DELETE | `/pages/templates/:id` | `template.write` |
-| POST | `/pages/templates/:id/publish` | `template.write` |
-| GET | `/pages/templates/:id/published` | `template.read` |
-| GET | `/pages/templates/:id/versions` | `template.read` |
-| POST | `/pages/templates/:id/versions/:version/restore` | `template.write` |
+改 `src/database/schema.ts`，在本目录执行 `pnpm db:generate`，再手补中文注释后执行 `pnpm db:migrate`。
 
-模板分类：`list`、`form`、`detail`。插槽目前可落在 SearchBar、Form、Table 上。
+- 每张新建表都要有 `COMMENT ON TABLE`
+- 每个字段都要有 `COMMENT ON COLUMN`
+- `schema.ts` 字段旁保留同样含义的中文注释
+- 已执行过的旧迁移不要改
 
-### 权限代理 `/iam`
+检查：
 
-`GET` 需要 `iam.read`，其他方法需要 `iam.grant`。路径去掉 `/iam` 后转发到 `permission-api`。写入时会带上当前用户的 `createdBySub`。
+```bash
+node .cursor/skills/nestjs-table-comments/scripts/check-column-comments.mjs
+node .cursor/skills/nestjs-api-paths/scripts/check-api-paths.mjs
+```
 
-### 平台账号
-
-`POST /users/members` 按 `{ username }` 登记已有账号，需 `iam.grant`。`GET /users/accounts` 需 `iam.read`，仅同时具备 `iam.grant` 且列入 `ACCOUNT_ADMIN_SUBS` 的管理员可读取完整目录、`POST /users/accounts` 新建账号、`PATCH /users/accounts/:sub` 全局启停。新账号使用临时密码，首次登录必须修改；登记后独立授权。全局停用触发 Keycloak 注销，两个应用依赖后台退出通知撤销会话。Studio 成员停用仅影响 Studio。
-
-### 业务接口 `/apis`、`/materials`
-
-`GET /apis` 需要 `page.read`，返回 `admin-api` 自动收集的业务接口目录。目录里的路径前缀，`GET` 和 `POST /query` 需要 `page.read`，其他方法需要 `page.write`，再原样转发到 `admin-api`，`DELETE` 的请求体也会带过去。页面规格里写的是管理端地址，例如 `/api/materials/query`，Studio 预览时由这里转到业务服务。
-
-页面规格用 `@ai-admin/page-schema` 的 `SpecSchema` 校验。登录用 `@ai-admin/auth-kit`。整体仓库说明见根目录 [`PROJECTS.md`](../../PROJECTS.md)。
+整体仓库说明见根目录 [`PROJECTS.md`](../../PROJECTS.md)。

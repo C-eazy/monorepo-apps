@@ -108,7 +108,7 @@ const meta = {
       control: "object",
     },
     optionsSource: {
-      description: `远程选项。url 必填；method 为 GET 或 POST；listKey 是列表路径；valueKey、labelKey、descriptionKey 分别取选项的值、名称和描述。searchKeys 是可搜索的请求参数，输入关键字时写到与 labelKey 相同的项。Select 一次取出当前返回的列表。标准格式：${optionsSourceExample}`,
+      description: `远程选项。url 必填；method 为 GET 或 POST；listKey 是列表路径；valueKey、labelKey、descriptionKey 分别取选项的值、名称和描述。searchKeys 是可搜索的请求参数，输入关键字时写到与 labelKey 相同的项。打开下拉时才请求，Select 一次取出当前返回的列表。标准格式：${optionsSourceExample}`,
       control: "object",
     },
     multiple: { description: "打开后可以选多项，值为字符串数组。", control: "boolean" },

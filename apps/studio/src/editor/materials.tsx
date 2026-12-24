@@ -12,6 +12,7 @@ export const materialLabel: Record<ComponentType, string> = {
   Service: "服务",
   Heading: "标题",
   Button: "按钮",
+  Toolbar: "工具栏",
   SearchBar: "搜索",
   Form: "表单",
   Table: "表格",
@@ -116,6 +117,13 @@ export function MaterialIcon({
       return (
         <svg {...props}>
           <rect x="3" y="7" width="18" height="10" rx="5" />
+        </svg>
+      );
+    case "Toolbar":
+      return (
+        <svg {...props}>
+          <rect x="3" y="8" width="18" height="8" rx="1" />
+          <path d="M6 12h4M14 12h4" />
         </svg>
       );
     case "SearchBar":

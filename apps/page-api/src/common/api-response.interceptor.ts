@@ -13,6 +13,8 @@ export class ApiResponseInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<Request>();
     const response = context.switchToHttp().getResponse<Response>();
-    return next.handle().pipe(map((data) => apiEnvelope(request, response, 0, "ok", data ?? null)));
+    return next.handle().pipe(
+      map((data) => (response.headersSent ? data : apiEnvelope(request, response, 0, "ok", data ?? null))),
+    );
   }
 }
