@@ -1,10 +1,12 @@
 import { Controller, Get, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 import { Public } from "./auth/public.decorator";
 import { DatabaseService } from "./database/database.service";
 import { check, checkHttp, isHealthy } from "./health";
 
+@ApiTags("健康检查")
 @Controller()
 export class AppController {
   constructor(
@@ -14,12 +16,15 @@ export class AppController {
 
   @Public()
   @Get("health/live")
+  @ApiOperation({ summary: "存活检查", description: "只确认进程已启动，不检查数据库和下游。" })
   live() {
     return { status: "ok", service: "page-api" };
   }
 
   @Public()
   @Get("health")
+  @ApiOperation({ summary: "健康检查", description: "检查数据库、permission-api 和 Keycloak。不健康时返回 503。" })
+  @ApiOkResponse({ description: "依赖都可用" })
   async health(@Res({ passthrough: true }) res: Response) {
     const permissionApi = (this.config.get<string>("PERMISSION_API_URL") ?? "http://127.0.0.1:4400").replace(/\/$/, "");
     const issuer = (

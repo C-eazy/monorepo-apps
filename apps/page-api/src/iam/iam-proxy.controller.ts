@@ -1,15 +1,24 @@
 import type { Session } from "@ai-admin/auth-kit";
 import { All, Body, Controller, ForbiddenException, Req, Res } from "@nestjs/common";
+import { ApiBody, ApiCookieAuth, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { AuthService } from "../auth/auth.service";
 import { CurrentUser } from "../auth/public.decorator";
 
 /** Studio 的编辑器权限页走这里。只读要 iam.read，改动要 iam.grant，授权人取当前登录的人。 */
+@ApiTags("设计器权限代理")
+@ApiCookieAuth("ai_admin_studio_session")
 @Controller("iam")
 export class IamProxyController {
   constructor(private readonly auth: AuthService) {}
 
   @All("*path")
+  @ApiOperation({
+    summary: "转发到 permission-api",
+    description: "Studio 的编辑器权限页走这里。只读要 iam.read，改动要 iam.grant，授权人取当前登录的人。",
+  })
+  @ApiParam({ name: "path", description: "下游路径，例如 subjects、roles、grants" })
+  @ApiBody({ required: false, schema: { type: "object", additionalProperties: true } })
   async forward(
     @CurrentUser() user: Session,
     @Req() req: Request,

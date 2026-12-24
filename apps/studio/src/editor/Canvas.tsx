@@ -20,6 +20,8 @@ import {
   useSourceRegistry,
   sampleGanttLinks,
   sampleGanttRecords,
+  sampleTreeRecords,
+  nestTreeRecords,
   Table,
   usePageDataContext,
 } from "@ai-admin/component-kit";
@@ -350,6 +352,31 @@ function TableLeaf({ id, props }: { id: string; props: Extract<SpecElement, { ty
   );
 }
 
+function TreeTableLeaf({ id, props }: { id: string; props: Extract<SpecElement, { type: "TreeTable" }>["props"] }) {
+  const data = usePageDataContext();
+  const runner = useEventRunner();
+  const sourceRecords = data.active || data.filled ? data.records : sampleTreeRecords;
+  const records = nestTreeRecords(sourceRecords, props);
+  return (
+    <div>
+      {data.error ? <p className="mb-2 text-xs text-[#cf1322]">{data.error}</p> : null}
+      <Table
+        props={props}
+        treeField={props.treeField}
+        records={records}
+        total={records.length}
+        loading={data.loading}
+        onRefresh={data.active ? () => void data.reload() : undefined}
+        onCellClick={(cell) => {
+          if (runner.has(id, "cellClick")) {
+            void runner.run(id, "cellClick", cell, data.sourceId, cell.record);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 function fillsWidth(element: SpecElement, parent: SpecElement | null) {
   if (parent?.type === "Grid") {
     return true;
@@ -434,6 +461,12 @@ function Leaf({ element }: { element: SpecElement }) {
       return (
         <PageDataProvider id={element.id} source={element.props.source} role="table">
           <TableLeaf id={element.id} props={element.props} />
+        </PageDataProvider>
+      );
+    case "TreeTable":
+      return (
+        <PageDataProvider id={element.id} source={element.props.source} role="table" listMode="all">
+          <TreeTableLeaf id={element.id} props={element.props} />
         </PageDataProvider>
       );
     case "Gantt":

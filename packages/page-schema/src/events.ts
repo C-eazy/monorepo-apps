@@ -69,9 +69,9 @@ export const actionCatalog = [
   {
     name: "setState",
     label: "写入状态",
-    description: "把值写进页面状态。路径用 /user/name 这种形式",
+    description: "把值写进页面状态。名称填 overview，写对象里的字段用 overview.total",
     fields: [
-      { name: "path", label: "路径", kind: "string" },
+      { name: "path", label: "名称", kind: "string" },
       { name: "value", label: "值", kind: "string" },
     ],
     outputs: ["result"] as const,
@@ -215,7 +215,7 @@ export function interactionSlots(type: string): { trigger: BindingTrigger; label
       { trigger: "reset", label: "重置" },
     ];
   }
-  if (type === "Table") {
+  if (type === "Table" || type === "TreeTable") {
     return [
       { trigger: "cellClick", label: "单击单元格" },
       { trigger: "cellDblClick", label: "双击单元格" },

@@ -9,10 +9,13 @@ export type BizApi = {
   path: string;
   url: string;
   kind: BizApiKind;
+  dataKey?: string;
   listKey?: string;
   totalKey?: string;
   valueKey?: string;
   labelKey?: string;
+  useFieldList?: boolean;
+  fields?: { name: string; label: string; type?: "text" | "enum" | "datetime" | "date" | "boolean" }[];
 };
 
 export type BizApiUsage = "list" | "options" | "source" | "event";

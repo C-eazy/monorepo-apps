@@ -9,9 +9,9 @@ import {
   formatPageTime,
   listPages,
   pageStatusText,
-  publishPage,
   type PageSummary,
 } from "../api/pages";
+import { PublishPageDialog } from "./PublishPageDialog";
 import { openPageEditor, openPagePreview } from "../navigation/route";
 import { ManagementHeader } from "./ManagementHeader";
 import { statusColor, templateCategoryText } from "./template-labels";
@@ -35,7 +35,7 @@ export function PageList() {
   const [creating, setCreating] = useState(false);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [publishingPage, setPublishingPage] = useState<PageSummary | null>(null);
   const [notice, setNotice] = useState("");
 
   const load = () => {
@@ -52,24 +52,10 @@ export function PageList() {
     void load();
   }, []);
 
-  const publish = async (page: PageSummary) => {
-    if (page.publishedVersion === page.version) {
-      setNotice(`当前已是发布版本 V${page.version}`);
-      setError("");
-      return;
-    }
-    setPublishingId(page.id);
+  const publish = (page: PageSummary) => {
     setError("");
     setNotice("");
-    try {
-      const updated = await publishPage(page.id);
-      setPages((current) => current?.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)) ?? current);
-      setNotice(`已发布 V${updated.version}`);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "发布失败");
-    } finally {
-      setPublishingId(null);
-    }
+    setPublishingPage(page);
   };
 
   const preview = (page: PageSummary) => {
@@ -118,7 +104,7 @@ export function PageList() {
                   actions={[
                     { key: "edit", label: "编辑" },
                     { key: "preview", label: "预览" },
-                    { key: "publish", label: "发布", loading: publishingId === page.id },
+                    { key: "publish", label: "发布" },
                     { key: "history", label: "历史" },
                     { key: "delete", label: "删除", danger: true },
                   ]}
@@ -130,8 +116,8 @@ export function PageList() {
                     if (key === "preview") {
                       preview(page);
                     }
-                    if (key === "publish" && publishingId !== page.id) {
-                      void publish(page);
+                    if (key === "publish") {
+                      publish(page);
                     }
                     if (key === "history") {
                       setHistoryId(page.id);
@@ -164,6 +150,17 @@ export function PageList() {
           onRestored={() => {
             setHistoryId(null);
             load();
+          }}
+        />
+      ) : null}
+      {publishingPage ? (
+        <PublishPageDialog
+          page={publishingPage}
+          onClose={() => setPublishingPage(null)}
+          onPublished={(updated) => {
+            setPublishingPage(null);
+            setPages((current) => current?.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)) ?? current);
+            setNotice(`已发布「${updated.name}」V${updated.version} 到管理端`);
           }}
         />
       ) : null}

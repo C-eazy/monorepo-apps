@@ -1,4 +1,5 @@
 const path = require("path");
+const { IgnorePlugin } = require("@rspack/core");
 const nodeExternals = require("webpack-node-externals");
 
 const authKitEntry = path.resolve(__dirname, "../../packages/auth-kit/src/index.ts");
@@ -17,6 +18,10 @@ module.exports = function (options) {
       nodeExternals({
         allowlist: [/^@ai-admin\//],
       }),
+    ],
+    plugins: [
+      ...(options.plugins ?? []),
+      new IgnorePlugin({ resourceRegExp: /^@fastify\/static$/ }),
     ],
   };
 };

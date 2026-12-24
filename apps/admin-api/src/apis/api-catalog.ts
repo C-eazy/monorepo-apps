@@ -2,6 +2,7 @@ import { RequestMethod } from "@nestjs/common";
 import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { DiscoveryService, MetadataScanner, Reflector } from "@nestjs/core";
+import { LIST_QUERY_FIELDS, USE_FIELD_LIST, type ListFields } from "../common/list-query";
 import { BIZ_API } from "./biz-api.decorator";
 
 export type ApiKind = "list" | "detail" | "write" | "overview";
@@ -13,10 +14,21 @@ export type ApiCatalogItem = {
   path: string;
   url: string;
   kind: ApiKind;
+  dataKey?: string;
   listKey?: string;
   totalKey?: string;
   valueKey?: string;
+  labelKey?: string;
+  useFieldList?: boolean;
+  fields?: { name: string; label: string; type: ListFields[string]["type"] }[];
 };
+
+function catalogFields(fields: ListFields | undefined) {
+  if (!fields) {
+    return undefined;
+  }
+  return Object.entries(fields).map(([name, field]) => ({ name, label: field.label, type: field.type }));
+}
 
 const httpMethods = new Map<number, ApiCatalogItem["method"]>([
   [RequestMethod.GET, "GET"],
@@ -26,7 +38,7 @@ const httpMethods = new Map<number, ApiCatalogItem["method"]>([
   [RequestMethod.DELETE, "DELETE"],
 ]);
 
-const skippedPrefixes = new Set(["auth", "users", "menus", "access", "apis", "health"]);
+const skippedPrefixes = new Set(["auth", "users", "menus", "access", "apis", "health", "docs"]);
 
 const writeActions: Record<string, string> = {
   create: "新增",
@@ -53,7 +65,7 @@ function describe(resource: string, handler: string, method: ApiCatalogItem["met
   if (method === "GET" && (handler === "overview" || leaf === "overview")) {
     return { kind: "overview" as const, name: `${resource}汇总` };
   }
-  if (method === "GET" && !path.includes(":")) {
+  if ((method === "GET" && !path.includes(":")) || (method === "POST" && (handler === "query" || leaf === "query"))) {
     return { kind: "list" as const, name: `${resource}列表` };
   }
   if (method === "GET") {
@@ -99,6 +111,9 @@ export class ApiCatalog implements OnModuleInit {
         for (const path of routePaths(controllerPath, Reflect.getMetadata(PATH_METADATA, target))) {
           const described = describe(resource, handler, httpMethod, path);
           const baseId = `${prefix}.${handler}`;
+          const listFields = this.reflector.get<ListFields>(LIST_QUERY_FIELDS, target);
+          const useFields = this.reflector.get<ListFields>(USE_FIELD_LIST, target);
+          const fields = catalogFields(useFields ?? listFields);
           found.push({
             id: found.some((item) => item.id === baseId) ? `${baseId}.${path.replaceAll(/[/:]/g, "-")}` : baseId,
             name: described.name,
@@ -107,6 +122,9 @@ export class ApiCatalog implements OnModuleInit {
             url: `/api${path}`,
             kind: described.kind,
             ...(described.kind === "list" ? { listKey: "data.list", totalKey: "data.total", valueKey: "id" } : {}),
+            ...(described.kind === "overview" || described.kind === "detail" ? { dataKey: "data" } : {}),
+            ...(fields ? { fields } : {}),
+            ...(useFields ? { useFieldList: true } : {}),
           });
         }
       });

@@ -205,7 +205,7 @@ export const pageDesignerAgent = new Agent({
 你的任务是根据用户需求生成页面 Spec。
 
 Spec 的形状是 { root, elements, source?, state? }。
-state 是页面共享数据，写成嵌套对象，例如 { "user": { "name": "Alice" } }。没有共享数据时不要输出 state。
+state 是页面共享变量，按名称存成对象，例如 { "overview": {}, "mode": "edit" }。读取用 page.state.overview。没有共享数据时不要输出 state。
 每个组件自身有唯一 id，使用 UUID，例如 "6f1c2a40-7b51-4d1e-9a33-1c0a8e5d4b21"。elements 用这个 id 做 key，节点对象里也写同一个 id。
 每个节点都有 id、type、props、children。children 只放子组件的 id，不要嵌套整棵树。叶子节点的 children 写空数组 []。
 不要输出 header、content、footer、parentId。

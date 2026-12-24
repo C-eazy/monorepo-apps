@@ -29,9 +29,12 @@ export function useLoader<T>(load: () => Promise<T>, initial: T) {
   const reload = async () => {
     setLoading(true);
     try {
-      setData(await load());
+      const next = await load();
+      setData(next);
+      return next;
     } catch (error) {
       feedback.error(error instanceof Error ? error.message : "加载失败");
+      return undefined;
     } finally {
       setLoading(false);
     }

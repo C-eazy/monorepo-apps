@@ -15,6 +15,7 @@ import {
   TabPropsSchema,
   TablePropsSchema,
   TabsPropsSchema,
+  TreeTablePropsSchema,
 } from "@ai-admin/page-schema";
 import { z } from "zod";
 
@@ -86,6 +87,10 @@ export const catalog = defineCatalog(schema, {
     Table: {
       props: TablePropsSchema.extend(nodeId),
       description: "画布表格。source 是这张表自己的列表接口。",
+    },
+    TreeTable: {
+      props: TreeTablePropsSchema.extend(nodeId),
+      description: "树表格。treeField 是展开列，parentField 用来把平铺列表收成树。",
     },
     Gantt: {
       props: GanttPropsSchema.extend(nodeId),

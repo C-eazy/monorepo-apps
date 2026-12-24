@@ -10,7 +10,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { useEffect, useRef, useState } from "react";
-import { getPage, pageStatusText, publishPage, updatePage, type PageStatus } from "../api/pages";
+import { getPage, pageStatusText, updatePage, type PageRecord, type PageStatus } from "../api/pages";
 import {
   getTemplate,
   listTemplateVersions,
@@ -23,6 +23,7 @@ import {
 } from "../api/templates";
 import { openDraftPreview, openPageList, openTemplateList } from "../navigation/route";
 import { templateCategories } from "../pages/template-labels";
+import { PublishPageDialog } from "../pages/PublishPageDialog";
 import { VersionHistory } from "../pages/VersionHistory";
 import { createCollisionDetection, readDrag, readDrop, type DragPayload } from "../spec/dnd";
 import { containsElement, insertionPoint, parentKeyOf, relocateElement, removeElement } from "../spec/page-state";
@@ -106,6 +107,7 @@ function StudioEditor({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [metaOpen, setMetaOpen] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const dirty = snapshotText(spec, slots) !== savedText;
   const [dragItem, setDragItem] = useState<DragPayload | null>(null);
   const dragMoved = useRef(false);
@@ -204,6 +206,15 @@ function StudioEditor({
   };
 
   const publish = async () => {
+    if (kind === "page") {
+      setNotice("");
+      const current = dirty ? await save() : meta;
+      if (!current) {
+        return;
+      }
+      setPublishOpen(true);
+      return;
+    }
     if (!dirty && meta.publishedVersion === meta.version) {
       setNotice(`当前已是发布版本 V${meta.version}`);
       return;
@@ -223,6 +234,12 @@ function StudioEditor({
     } finally {
       setBusy("");
     }
+  };
+
+  const publishedToAdmin = (record: PageRecord) => {
+    remember({ ...meta, ...record });
+    setPublishOpen(false);
+    setNotice(`已发布到管理端 V${record.version}`);
   };
 
   const back = () => {
@@ -306,7 +323,7 @@ function StudioEditor({
           loading={busy === "publish"}
           props={buttonProps("发布", "publish")}
           onAction={() => {
-            if (!dirty && meta.publishedVersion === meta.version) {
+            if (kind !== "page" && !dirty && meta.publishedVersion === meta.version) {
               setNotice(`当前已是发布版本 V${meta.version}`);
               return;
             }
@@ -386,6 +403,13 @@ function StudioEditor({
           setMetaOpen(false);
           setNotice("资料已保存");
         }}
+      />
+    ) : null}
+    {publishOpen ? (
+      <PublishPageDialog
+        page={meta}
+        onClose={() => setPublishOpen(false)}
+        onPublished={publishedToAdmin}
       />
     ) : null}
     </div>
@@ -504,7 +528,7 @@ export function Studio({ documentId, kind }: { documentId: string; kind: "page" 
       page={page}
       kind={kind}
       saveDocument={kind === "page" ? updatePage : updateTemplate}
-      publishDocument={kind === "page" ? publishPage : publishTemplate}
+      publishDocument={publishTemplate}
       listVersions={kind === "template" ? listTemplateVersions : undefined}
       restoreVersion={kind === "template" ? restoreTemplateVersion : undefined}
       backTo={kind === "page" ? openPageList : openTemplateList}

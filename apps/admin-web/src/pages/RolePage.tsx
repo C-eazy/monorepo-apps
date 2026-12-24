@@ -1,13 +1,12 @@
 import { CheckTree, useFeedback } from "@ai-admin/component-kit";
 import type { FormField } from "@ai-admin/page-schema";
 import { useEffect, useMemo, useState } from "react";
-import { accessApi, type Menu, type Permission, type RecordStatus, type Role } from "../api/access";
+import { accessApi, type Menu, type PageResult, type Permission, type RecordStatus, type Role } from "../api/access";
 import { menuCheckNodes } from "./menu-tree";
 import {
   actionColumn,
   FormDialog,
   formatTime,
-  includesText,
   PageStack,
   PickerDialog,
   SearchPanel,
@@ -26,12 +25,17 @@ const fields: FormField[] = [
   { name: "description", label: "备注", type: "textarea", span: 2 },
 ];
 
+const emptyRoles: PageResult<Role> = { items: [], total: 0, page: 1, pageSize: 10 };
+
 export function RolePage() {
   const feedback = useFeedback();
+  const [query, setQuery] = useState({ name: "", status: "" });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const data = useLoader(
     async () => {
       const [roles, menus, permissions, bound] = await Promise.all([
-        accessApi.listRoles(),
+        accessApi.pageRoles({ page, pageSize, name: query.name, status: query.status }),
         accessApi.listMenus(),
         accessApi.listPermissions(),
         accessApi.getTenantPackage().catch(() => null),
@@ -39,41 +43,50 @@ export function RolePage() {
       const packageMenuIds = bound ? (await accessApi.getPackageMenus(bound.packageId)).menuIds : null;
       return { roles, menus, permissions, packageMenuIds };
     },
-    { roles: [] as Role[], menus: [] as Menu[], permissions: [] as Permission[], packageMenuIds: null as string[] | null },
+    {
+      roles: emptyRoles,
+      menus: [] as Menu[],
+      permissions: [] as Permission[],
+      packageMenuIds: null as string[] | null,
+    },
   );
-  const [query, setQuery] = useState({ name: "", status: "" });
   const [editing, setEditing] = useState<Role | "new" | null>(null);
   const [picking, setPicking] = useState<{ role: Role; menuIds: string[] } | null>(null);
 
   useEffect(() => {
     void data.reload();
-  }, []);
+  }, [page, pageSize, query]);
 
   const records = useMemo(
     () =>
-      data.data.roles
-        .filter((role) => includesText(role.name, query.name) && (!query.status || role.status === query.status))
-        .map((role) => ({
-          ...role,
-          kind: role.builtin ? "内置角色" : "自定义角色",
-          status: statusLabel(role.status),
-          menuCount: role.menuIds.length,
-          updatedAt: formatTime(role.updatedAt),
-          actions: [
-            "编辑",
-            "配置菜单",
-            role.status === "active" ? "停用" : "启用",
-            ...(role.builtin ? [] : ["删除"]),
-          ],
-        })),
-    [data.data.roles, query],
+      data.data.roles.items.map((role) => ({
+        ...role,
+        kind: role.builtin ? "内置角色" : "自定义角色",
+        status: statusLabel(role.status),
+        menuCount: role.menuIds.length,
+        updatedAt: formatTime(role.updatedAt),
+        actions: [
+          "编辑",
+          "配置菜单",
+          role.status === "active" ? "停用" : "启用",
+          ...(role.builtin ? [] : ["删除"]),
+        ],
+      })),
+    [data.data.roles.items],
   );
+
+  const reloadPage = async () => {
+    const result = await data.reload();
+    if (result && result.roles.items.length === 0 && result.roles.total > 0 && page > 1) {
+      setPage(page - 1);
+    }
+  };
 
   const run = async (task: () => Promise<unknown>, done: string) => {
     try {
       await task();
       feedback.success(done);
-      await data.reload();
+      await reloadPage();
     } catch (error) {
       feedback.error(error instanceof Error ? error.message : "操作失败");
     }
@@ -94,11 +107,22 @@ export function RolePage() {
           { name: "name", label: "角色名称", type: "input" },
           { name: "status", label: "状态", type: "select", options: statusOptions },
         ]}
-        onSearch={(values) => setQuery({ name: text(values.name), status: text(values.status) })}
+        onSearch={(values) => {
+          setQuery({ name: text(values.name), status: text(values.status) });
+          setPage(1);
+        }}
       />
       <TablePanel
         title="角色"
         loading={data.loading}
+        pagination
+        page={page}
+        pageSize={pageSize}
+        total={data.data.roles.total}
+        onPageChange={(nextPage, nextPageSize) => {
+          setPage(nextPage);
+          setPageSize(nextPageSize);
+        }}
         actions={[{ label: "新增", primary: true, onClick: () => setEditing("new") }]}
         columns={[
           { title: "角色名称", dataIndex: "name", width: 160 },
@@ -112,9 +136,9 @@ export function RolePage() {
           actionColumn(260),
         ]}
         records={records}
-        onRefresh={data.reload}
+        onRefresh={reloadPage}
         onAction={(label, record) => {
-          const role = data.data.roles.find((item) => item.id === record.id);
+          const role = data.data.roles.items.find((item) => item.id === record.id);
           if (!role) {
             return;
           }
@@ -154,7 +178,7 @@ export function RolePage() {
             } else {
               await accessApi.updateRole(editing.id, input);
             }
-            await data.reload();
+            await reloadPage();
           }}
         />
       ) : null}
@@ -164,7 +188,7 @@ export function RolePage() {
           onClose={() => setPicking(null)}
           onSubmit={async () => {
             await accessApi.setRoleMenus(picking.role.id, picking.menuIds);
-            await data.reload();
+            await reloadPage();
           }}
         >
           <CheckTree

@@ -2,7 +2,7 @@ import { type CanActivate, type ExecutionContext, Injectable, UnauthorizedExcept
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
 import { AuthService, type ClientSession } from "./auth.service";
-import { PUBLIC_ROUTE } from "./public.decorator";
+import { PUBLIC_ROUTE, SESSION_ONLY } from "./public.decorator";
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -19,7 +19,8 @@ export class AuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request & { user?: unknown }>();
     const proxyToken = request.headers["x-studio-proxy"];
     const expected = process.env.STUDIO_PROXY_TOKEN?.trim();
-    if (expected && typeof proxyToken === "string" && proxyToken === expected) {
+    const sessionOnly = this.reflector.getAllAndOverride<boolean>(SESSION_ONLY, [context.getHandler(), context.getClass()]);
+    if (!sessionOnly && expected && typeof proxyToken === "string" && proxyToken === expected) {
       const subHeader = request.headers["x-studio-sub"];
       const sub = typeof subHeader === "string" && subHeader.trim() ? subHeader.trim() : "studio";
       request.user = {

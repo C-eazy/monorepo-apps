@@ -1,14 +1,31 @@
 import type { FieldOption, RemoteSource } from "@ai-admin/page-schema";
 import { Button, Dropdown, Empty, Form, Input, Spin } from "antd";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import { requiredRules } from "../form/field-rules";
-import { useRemoteOptions } from "./remote-options";
+import { usePagedRemoteOptions, type RemoteOptionSearch } from "./remote-options";
+
+type PagedOptions = ReturnType<typeof usePagedRemoteOptions>;
+
+function useDebouncedSearch(label: string, description: string, delay = 300): RemoteOptionSearch {
+  const [search, setSearch] = useState<RemoteOptionSearch>({ label, description });
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch((current) =>
+        current.label === label && current.description === description ? current : { label, description },
+      );
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [delay, description, label]);
+  return search;
+}
 
 export function ResizeSelectControl({
   value,
   onChange,
   options = [],
   optionsSource,
+  remote,
+  onSearchChange,
   loading = false,
   multiple,
   placeholder = "请选择",
@@ -21,6 +38,8 @@ export function ResizeSelectControl({
   onChange?: (value: string | string[] | undefined) => void;
   options?: FieldOption[];
   optionsSource?: RemoteSource;
+  remote?: PagedOptions;
+  onSearchChange?: (search: RemoteOptionSearch) => void;
   loading?: boolean;
   multiple?: boolean;
   placeholder?: string;
@@ -33,29 +52,54 @@ export function ResizeSelectControl({
   const closing = useRef(false);
   const [labelKeyword, setLabelKeyword] = useState("");
   const [descriptionKeyword, setDescriptionKeyword] = useState("");
+  const search = useDebouncedSearch(labelKeyword, descriptionKeyword);
+  useEffect(() => {
+    onSearchChange?.(search);
+  }, [onSearchChange, search]);
+  const owned = usePagedRemoteOptions(remote ? undefined : optionsSource, remote ? [] : options, search);
   const [hovered, setHovered] = useState<string | null>(null);
   const [size, setSize] = useState(() => ({
     width: 420,
     height: Math.min(320, Math.max(176, 108 + Math.min(options.length, 8) * 32)),
   }));
-  const remote = useRemoteOptions(optionsSource, options);
-  const resolved = remote.options;
+  const active = remote ?? owned;
+  const resolved = active.options;
+  const remoteEnabled = Boolean(optionsSource?.url?.trim() || remote);
+  const listRef = useRef<HTMLDivElement>(null);
   const selectedValues = Array.isArray(value) ? value : value ? [value] : [];
   const selectedText = selectedValues
     .map((item) => resolved.find((option) => option.value === item)?.label ?? item)
     .join("、");
-  const filtered = useMemo(
-    () =>
-      resolved.filter((option) => {
-        const label = option.label.toLowerCase();
-        const description = (option.description ?? "").toLowerCase();
-        return (
-          label.includes(labelKeyword.trim().toLowerCase()) &&
-          description.includes(descriptionKeyword.trim().toLowerCase())
-        );
-      }),
-    [descriptionKeyword, labelKeyword, resolved],
-  );
+  const filtered = useMemo(() => {
+    if (remoteEnabled) {
+      return resolved;
+    }
+    return resolved.filter((option) => {
+      const label = option.label.toLowerCase();
+      const description = (option.description ?? "").toLowerCase();
+      return (
+        label.includes(labelKeyword.trim().toLowerCase()) &&
+        description.includes(descriptionKeyword.trim().toLowerCase())
+      );
+    });
+  }, [descriptionKeyword, labelKeyword, remoteEnabled, resolved]);
+  const loadMoreIfNeeded = (el: HTMLDivElement | null) => {
+    if (!el || !active.hasMore || loading || active.loading || active.loadingMore) {
+      return;
+    }
+    if (el.scrollHeight - el.scrollTop - el.clientHeight <= 24) {
+      active.loadMore();
+    }
+  };
+  useLayoutEffect(() => {
+    if (!open || labelKeyword || descriptionKeyword) {
+      return;
+    }
+    loadMoreIfNeeded(listRef.current);
+  }, [active.hasMore, active.loading, active.loadingMore, descriptionKeyword, filtered.length, labelKeyword, loading, open, size.height]);
+  const onListScroll = (event: UIEvent<HTMLDivElement>) => {
+    loadMoreIfNeeded(event.currentTarget);
+  };
   const clear = () => {
     closing.current = true;
     onChange?.(multiple ? [] : undefined);
@@ -146,15 +190,20 @@ export function ResizeSelectControl({
             <span>名称</span>
             <span>描述</span>
           </div>
-          <div style={{ flex: 1, overflow: "auto" }} onMouseLeave={() => setHovered(null)}>
-            {loading || remote.loading ? (
+          <div
+            ref={listRef}
+            style={{ flex: 1, overflow: "auto" }}
+            onMouseLeave={() => setHovered(null)}
+            onScroll={onListScroll}
+          >
+            {loading || active.loading ? (
               <div style={{ display: "flex", justifyContent: "center", padding: "32px 0" }}>
                 <Spin size="small" />
               </div>
             ) : filtered.length === 0 ? (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={remote.error || "暂无数据"}
+                description={active.error || "暂无数据"}
                 style={{ margin: "24px 0" }}
               />
             ) : (
@@ -228,6 +277,14 @@ export function ResizeSelectControl({
                 );
               })
             )}
+            {active.loadingMore ? (
+              <div style={{ display: "flex", justifyContent: "center", padding: "8px 0" }}>
+                <Spin size="small" />
+              </div>
+            ) : null}
+            {active.error && filtered.length > 0 ? (
+              <div style={{ padding: "6px 12px", color: "#cf1322", fontSize: 12 }}>{active.error}</div>
+            ) : null}
           </div>
           <div
             role="separator"
@@ -384,7 +441,8 @@ export function ResizeSelect({
   placeholder?: string;
   width?: number;
 }) {
-  const remote = useRemoteOptions(optionsSource, options);
+  const [search, setSearch] = useState<RemoteOptionSearch>({ label: "", description: "" });
+  const remote = usePagedRemoteOptions(optionsSource, options, search);
   return (
     <Form.Item
       name={name}
@@ -394,8 +452,10 @@ export function ResizeSelect({
       help={remote.error || undefined}
     >
       <ResizeSelectControl
-        options={remote.options}
-        loading={remote.loading}
+        options={options}
+        optionsSource={optionsSource}
+        remote={remote}
+        onSearchChange={setSearch}
         multiple={multiple}
         disabled={disabled}
         placeholder={placeholder}

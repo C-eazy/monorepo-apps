@@ -29,9 +29,19 @@ const meta = {
     onAction: fn(),
   },
   argTypes: {
-    title: { control: "text", name: "标题" },
-    description: { control: "text", name: "说明" },
-    loading: { control: "boolean", name: "加载中" },
+    title: { control: "text", description: "卡片标题。" },
+    description: { control: "text", description: "标题下方的说明。为空时显示 emptyDescription。" },
+    emptyDescription: { control: "text", description: "没有说明时显示的占位文字。" },
+    tags: { control: "object", description: "标签列表。每项包含 label，可选 color。" },
+    meta: { control: "object", description: "信息行。每项包含 label 和 value。" },
+    actions: {
+      control: "object",
+      description: "操作按钮。每项包含 key、label，可选 danger、disabled、loading。",
+    },
+    cover: { control: false, description: "卡片顶部封面，传入 React 节点。" },
+    loading: { control: "boolean", description: "打开后卡片进入加载状态。" },
+    onOpen: { control: false, table: { disable: true } },
+    onAction: { control: false, table: { disable: true } },
   },
   render: (args) => (
     <div style={{ width: 280 }}>

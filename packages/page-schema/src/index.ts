@@ -21,6 +21,7 @@ export const componentTypes = [
   "SearchBar",
   "Form",
   "Table",
+  "TreeTable",
   "Gantt",
 ] as const;
 
@@ -46,19 +47,46 @@ export const RemoteSourceSchema = z.object({
   valueKey: z.string().optional(),
   labelKey: z.string().optional(),
   descriptionKey: z.string().optional(),
+  searchKeys: z.array(z.string()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
 });
 
-function withOptionsSource(value: unknown) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || !("source" in value) || "optionsSource" in value) {
+function migrateSearchKeys(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     return value;
   }
-  const { source, ...rest } = value as Record<string, unknown>;
-  return { ...rest, optionsSource: source };
+  const record = { ...(value as Record<string, unknown>) };
+  if (!Array.isArray(record.searchKeys)) {
+    const keys = [record.labelSearchKey, record.descriptionSearchKey]
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter(Boolean);
+    if (keys.length > 0) {
+      record.searchKeys = [...new Set(keys)];
+    }
+  }
+  delete record.labelSearchKey;
+  delete record.descriptionSearchKey;
+  return record;
+}
+
+function withOptionsSource(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  const record = value as Record<string, unknown>;
+  const source = "optionsSource" in record ? record.optionsSource : "source" in record ? record.source : undefined;
+  if (source === undefined) {
+    return value;
+  }
+  const rest = { ...record };
+  delete rest.source;
+  return { ...rest, optionsSource: migrateSearchKeys(source) };
 }
 
 export const PageSourceSchema = z.object({
   url: z.string(),
   method: z.enum(["GET", "POST"]).optional(),
+  dataKey: z.string().optional(),
   listKey: z.string().optional(),
   totalKey: z.string().optional(),
 });
@@ -123,6 +151,7 @@ export const SearchFieldSchema = z.preprocess(
     width: z.number().int().min(120).max(480).optional(),
     disabled: z.boolean().optional(),
     multiple: z.boolean().optional(),
+    outputKey: z.string().optional(),
     picker: z.enum(["date", "range", "month", "datetime"]).optional(),
     options: z.array(FieldOptionSchema).optional(),
     optionsSource: RemoteSourceSchema.optional(),
@@ -150,6 +179,7 @@ export const FormFieldSchema = z.preprocess(
     span: z.number().int().min(1).max(3).optional(),
     disabled: z.boolean().optional(),
     multiple: z.boolean().optional(),
+    outputKey: z.string().optional(),
     picker: z.enum(["date", "range", "month", "datetime"]).optional(),
     min: z.number().optional(),
     max: z.number().optional(),
@@ -157,6 +187,29 @@ export const FormFieldSchema = z.preprocess(
     optionsSource: RemoteSourceSchema.optional(),
   }),
 );
+
+export function defaultFieldOutputKey(field: {
+  name?: unknown;
+  type?: unknown;
+  multiple?: unknown;
+}) {
+  const name = typeof field.name === "string" ? field.name.trim() : "";
+  const selectable = field.type === "select" || field.type === "resizeSelect";
+  if (selectable && field.multiple === true && name) {
+    return `${name}List`;
+  }
+  return name;
+}
+
+export function fieldOutputKey(field: {
+  name: string;
+  type?: string;
+  multiple?: boolean;
+  outputKey?: string;
+}) {
+  const custom = field.outputKey?.trim();
+  return custom || defaultFieldOutputKey(field);
+}
 
 export const FormPropsSchema = z.object({
   title: z.string(),
@@ -243,6 +296,13 @@ export const TablePropsSchema = z.object({
   height: z.number().int().min(160).max(800).optional(),
   hoverColor: z.string().optional(),
   source: PageSourceSchema.optional(),
+});
+
+export const TreeTablePropsSchema = TablePropsSchema.extend({
+  treeField: z.string().min(1),
+  nodeKey: z.string().default("id"),
+  parentField: z.string().optional(),
+  childrenKey: z.string().default("children"),
 });
 
 export const GanttPropsSchema = z.object({
@@ -357,6 +417,13 @@ const TableElementSchema = z.object({
   children: z.array(z.string()).default([]),
 });
 
+const TreeTableElementSchema = z.object({
+  id: z.string().min(1),
+  type: z.literal("TreeTable"),
+  props: TreeTablePropsSchema,
+  children: z.array(z.string()).default([]),
+});
+
 const GanttElementSchema = z.object({
   id: z.string().min(1),
   type: z.literal("Gantt"),
@@ -379,6 +446,7 @@ export const ElementSchema = z.discriminatedUnion("type", [
   SearchBarElementSchema,
   FormElementSchema,
   TableElementSchema,
+  TreeTableElementSchema,
   GanttElementSchema,
 ]);
 
@@ -479,7 +547,7 @@ const componentDefinitions = [
   {
     type: "Service" as const,
     grain: "data" as const,
-    description: "区域公共数据。页面出现时请求，供这块区域里的后续事件使用。表格列表接口配在表格自己的 source 上。url 是接口地址，method 为 GET 或 POST，listKey 是列表字段，totalKey 是总数字段。",
+    description: "区域公共数据。页面出现时请求，供这块区域里的后续事件使用。结果按对象保存，dataKey 是结果字段，默认 data。请求不带分页。表格列表接口配在表格自己的 source 上。url 是接口地址，method 为 GET 或 POST。",
     schema: ServiceElementSchema,
   },
   {
@@ -497,21 +565,28 @@ const componentDefinitions = [
   {
     type: "SearchBar" as const,
     grain: "block" as const,
-    description: "搜索栏。字段可以是输入、选择、双列选择或日期。选择可多选，optionsSource 可接远程选项。日期可以是单日、范围、月份或日期时间。layout 为 inline 时标签和控件在同一行，四种字段都支持；为 vertical 时标签在控件上方。",
+    description: "搜索栏。字段可以是输入、选择、双列选择或日期。选择可多选，optionsSource 可接远程选项，params 可带 useFieldList、pageSize 和固定条件。searchKeys 声明可搜索的请求参数，选择和双列搜索时会把关键字写到这些参数上。outputKey 是查询时提交的参数名，单选默认用字段名，多选默认用字段名加 List。双列选择的远程选项按页加载，每页 10 条，滚动到底加载下一页。日期可以是单日、范围、月份或日期时间。layout 为 inline 时标签和控件在同一行，四种字段都支持，查询和重置在搜索栏右侧；为 vertical 时标签在控件上方。",
     schema: SearchBarElementSchema,
   },
   {
     type: "Form" as const,
     grain: "block" as const,
     description:
-      "表单。用来新增和编辑一条数据，通常放在弹窗里。字段可以是输入、多行文本、数字、选择、双列选择、日期、开关，required 表示必填，span 是占几列，选择和双列可用 optionsSource 调远程选项。columns 是一行几列。表单的值不会自己提交：事件里用「填充表单」把行数据写进去，用「校验表单」拿到填好的数据，再连到「请求」的数据入参。",
+      "表单。用来新增和编辑一条数据，通常放在弹窗里。字段可以是输入、多行文本、数字、选择、双列选择、日期、开关，required 表示必填，span 是占几列，选择和双列可用 optionsSource 调远程选项。searchKeys 声明可搜索的请求参数。outputKey 是提交时的参数名，单选默认用字段名，多选默认用字段名加 List。回填仍按字段名取值。双列选择的远程选项按页加载，每页 10 条，滚动到底加载下一页。columns 是一行几列。表单的值不会自己提交：事件里用「填充表单」把行数据写进去，用「校验表单」拿到填好的数据，再连到「请求」的数据入参。",
     schema: FormElementSchema,
   },
   {
     type: "Table" as const,
     grain: "block" as const,
-    description: "画布表格。source 是这张表自己的列表接口，查询、翻页和刷新都请求它，不使用页面公共数据源。列组件与搜索栏相同：输入、选择、双列选择、日期，也可以是文本、链接、标签、按钮、开关。widget 为 group 且带 children 时形成复合表头。选择和双列可用列上的 optionsSource 调远程选项。列可打开表头筛选。formatter 格式化单元格：date、datetime、number、percent，或函数 (value, row, page) => ...。page.state 是页面状态，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是这张表的数据源。mergeFields 只列出允许合并的列，不会因为单元格显示值相同就合并。merge 是合并键，可以是字符串数组，表示行上的锚点字段，相邻行这些字段的值都相同且不为空才合并；也可以是函数 (row, field) => [...]，必须返回数组，相邻行返回的数组相同才合并。",
+    description: "画布表格。source 是这张表自己的列表接口，查询、翻页和刷新都请求它，不使用页面公共数据源。列组件与搜索栏相同：输入、选择、双列选择、日期，也可以是文本、链接、标签、按钮、开关。widget 为 group 且带 children 时形成复合表头。选择和双列可用列上的 optionsSource 调远程选项。列可打开表头筛选。formatter 格式化单元格：date、datetime、number、percent，或函数 (value, row, page) => ...。page.state 是页面状态，按名称读取，page.data 是当前数据源的对象结果，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是这张表的数据源。page.sources 里页面和区域数据源带 data，表格数据源带 records。mergeFields 只列出允许合并的列，不会因为单元格显示值相同就合并。merge 是合并键，可以是字符串数组，表示行上的锚点字段，相邻行这些字段的值都相同且不为空才合并；也可以是函数 (row, field) => [...]，必须返回数组，相邻行返回的数组相同才合并。",
     schema: TableElementSchema,
+  },
+  {
+    type: "TreeTable" as const,
+    grain: "block" as const,
+    description:
+      "树表格。source 是列表接口。treeField 是显示展开箭头的列。接口返回平铺记录时，用 nodeKey 作为节点字段，parentField 作为上级字段，组件会把下级收进 childrenKey，默认 children。接口已经返回 children 时，parentField 留空。树表会按页把列表取全，默认不分页。列配置与表格相同。",
+    schema: TreeTableElementSchema,
   },
   {
     type: "Gantt" as const,
@@ -573,6 +648,7 @@ export type FormFieldType = z.infer<typeof FormFieldTypeSchema>;
 export type FormField = z.infer<typeof FormFieldSchema>;
 export type FormProps = z.infer<typeof FormPropsSchema>;
 export type TableProps = z.infer<typeof TablePropsSchema>;
+export type TreeTableProps = z.infer<typeof TreeTablePropsSchema>;
 export type GanttProps = z.infer<typeof GanttPropsSchema>;
 export type SpecElement = z.infer<typeof ElementSchema>;
 export type Spec = z.infer<typeof SpecSchema>;
@@ -606,7 +682,7 @@ export const specJsonSchema = z.toJSONSchema(
 
 export const catalogDocument = {
   catalogId: "ai-admin.components",
-  version: "2.36.0",
+  version: "2.43.0",
   jsonSchema: "https://json-schema.org/draft/2020-12/schema",
   components: componentCatalog,
   actions: actionCatalog,
@@ -694,6 +770,24 @@ export function createElement(type: ComponentType, id: string): SpecElement {
           pagination: true,
           showHeader: true,
           rowSelection: "none",
+        },
+        children: [],
+      };
+    case "TreeTable":
+      return {
+        id,
+        type,
+        props: {
+          title: "树表",
+          description: "",
+          columns: [{ title: "名称", dataIndex: "name" }],
+          pagination: false,
+          showHeader: true,
+          rowSelection: "none",
+          treeField: "name",
+          nodeKey: "id",
+          parentField: "",
+          childrenKey: "children",
         },
         children: [],
       };

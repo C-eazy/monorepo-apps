@@ -44,7 +44,7 @@ function MenuGlyph({ name }: { name?: string }) {
                   ? "M6 8h12l-1 11H7L6 8zm3 0V7a3 3 0 0 1 6 0v1"
                   : key.includes("model") || key.includes("建模")
                     ? "M4 7h16v10H4zm3 3h4m-4 3h10"
-                    : "M5 12h14";
+                    : "M4 8h6l2 2h8v9H4z";
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={path} />

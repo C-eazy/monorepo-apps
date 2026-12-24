@@ -1,9 +1,12 @@
-import type { JsonSchema } from "@ai-admin/page-schema";
-import { useState, type ReactNode } from "react";
+import { defaultFieldOutputKey, type JsonSchema } from "@ai-admin/page-schema";
+import { useEffect, useState, type ReactNode } from "react";
+import { matchBizApi, type BizApi } from "../../api/biz-apis";
 import { previewApi, type ApiPreviewResult } from "../../api/preview-api";
+import { Dialog, DialogButton } from "../../ui/dialog";
 import { ApiPreview } from "./ApiPreview";
-import { ApiSelect } from "./ApiSelect";
+import { ApiSelect, useBizApis } from "./ApiSelect";
 import { ColumnField } from "./ColumnDialog";
+import { SearchField } from "./SearchFieldDialog";
 
 const fieldLabels: Record<string, string> = {
   title: "标题",
@@ -21,6 +24,7 @@ const fieldLabels: Record<string, string> = {
   defaultValue: "默认",
   disabled: "禁用",
   multiple: "多选",
+  outputKey: "出参",
   picker: "形态",
   align: "对齐",
   sortable: "排序",
@@ -45,6 +49,8 @@ const fieldLabels: Record<string, string> = {
   valueKey: "值字段",
   labelKey: "名称字段",
   descriptionKey: "描述字段",
+  searchKeys: "搜索字段",
+  params: "请求参数",
   showIndex: "序号",
   showSummary: "合计",
   height: "高度",
@@ -58,6 +64,10 @@ const fieldLabels: Record<string, string> = {
   tableWidth: "任务表宽",
   showProgress: "进度条",
   showToday: "今天",
+  treeField: "树列",
+  nodeKey: "节点字段",
+  parentField: "上级字段",
+  childrenKey: "子级字段",
   size: "尺寸",
   placement: "位置",
   layout: "布局",
@@ -291,11 +301,26 @@ const fieldsByKind: Record<string, string[]> = {
   textarea: ["required", "placeholder", "defaultValue", "span", "disabled"],
   number: ["required", "placeholder", "min", "max", "defaultValue", "span", "disabled"],
   switch: ["defaultValue", "span", "disabled"],
-  select: ["required", "placeholder", "multiple", "defaultValue", "width", "span", "options", "optionsSource", "disabled"],
-  resizeSelect: ["required", "placeholder", "multiple", "defaultValue", "width", "span", "options", "optionsSource", "disabled"],
+  select: ["required", "placeholder", "multiple", "outputKey", "defaultValue", "width", "span", "options", "optionsSource", "disabled"],
+  resizeSelect: ["required", "placeholder", "multiple", "outputKey", "defaultValue", "width", "span", "options", "optionsSource", "disabled"],
   date: ["required", "placeholder", "picker", "defaultValue", "width", "span", "disabled"],
   group: ["children"],
 };
+
+function syncOutputKey(record: Record<string, unknown>, patch: Record<string, unknown>) {
+  const next = { ...record, ...patch };
+  const selectable = next.type === "select" || next.type === "resizeSelect";
+  if (!selectable) {
+    delete next.outputKey;
+    return next;
+  }
+  const previous = defaultFieldOutputKey(record);
+  const current = typeof record.outputKey === "string" ? record.outputKey.trim() : "";
+  if (!current || current === previous) {
+    next.outputKey = defaultFieldOutputKey(next);
+  }
+  return next;
+}
 
 function isFilled(value: unknown) {
   if (value == null || value === "" || value === false) {
@@ -313,36 +338,268 @@ function FieldRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function readParams(value: unknown) {
+  return value && typeof value === "object" && !Array.isArray(value) ? { ...(value as Record<string, unknown>) } : {};
+}
+
+function autoUseFieldList(record: Record<string, unknown>, fields?: { name: string }[]) {
+  const allowed = new Set((fields ?? []).map((field) => field.name));
+  return [
+    ...new Set(
+      [record.valueKey, record.labelKey, record.descriptionKey]
+        .map((item) => (typeof item === "string" ? item.trim() : ""))
+        .filter(Boolean),
+    ),
+  ].filter((name) => allowed.size === 0 || allowed.has(name));
+}
+
+function autoSearchKeys(record: Record<string, unknown>, fields?: { name: string; type?: string }[]) {
+  const searchable = (fields ?? []).filter((field) => !field.type || field.type === "text");
+  const allowed = new Set(searchable.map((field) => field.name));
+  return [
+    ...new Set(
+      [record.labelKey, record.descriptionKey]
+        .map((item) => (typeof item === "string" ? item.trim() : ""))
+        .filter(Boolean),
+    ),
+  ].filter((name) => allowed.size === 0 || allowed.has(name));
+}
+
+function readSearchKeys(value: unknown) {
+  return Array.isArray(value) ? [...new Set(value.map(String).map((item) => item.trim()).filter(Boolean))] : [];
+}
+
+function applyOptionsApi(record: Record<string, unknown>, api: BizApi | null) {
+  if (!api) {
+    return { ...record, url: "" };
+  }
+  const names = api.fields?.map((field) => field.name) ?? [];
+  const valueKey = names[0] ?? api.valueKey;
+  const labelKey = names[0] ?? api.labelKey ?? valueKey;
+  const descriptionKey = names.find((name) => name !== valueKey && /desc/i.test(name));
+  const next: Record<string, unknown> = {
+    ...record,
+    url: api.url,
+    method: api.method === "POST" ? "POST" : "GET",
+    listKey: api.listKey,
+    valueKey,
+    labelKey,
+    descriptionKey,
+    searchKeys: autoSearchKeys({ labelKey, descriptionKey }, api.fields),
+  };
+  delete next.labelSearchKey;
+  delete next.descriptionSearchKey;
+  const params = readParams(record.params);
+  if (api.useFieldList) {
+    params.useFieldList = autoUseFieldList(next, api.fields);
+  } else {
+    delete params.useFieldList;
+  }
+  if (Object.keys(params).length > 0) {
+    next.params = params;
+  } else {
+    delete next.params;
+  }
+  return next;
+}
+
+function readFilters(params: Record<string, unknown>) {
+  return Object.entries(params)
+    .filter(([key]) => key !== "useFieldList" && key !== "pageSize" && key !== "page")
+    .map(([key, value]) => ({
+      key,
+      value: typeof value === "string" ? value : JSON.stringify(value),
+    }));
+}
+
+function writeParams(useFieldList: string[] | undefined, pageSize: string, filters: { key: string; value: string }[]) {
+  const params: Record<string, unknown> = {};
+  if (useFieldList && useFieldList.length > 0) {
+    params.useFieldList = useFieldList;
+  }
+  const size = Math.floor(Number(pageSize));
+  if (pageSize.trim() && Number.isFinite(size) && size > 0) {
+    params.pageSize = Math.min(100, size);
+  }
+  for (const row of filters) {
+    const key = row.key.trim();
+    if (!key || key === "useFieldList" || key === "pageSize" || key === "page") {
+      continue;
+    }
+    const raw = row.value.trim();
+    if (!raw) {
+      continue;
+    }
+    try {
+      params[key] = JSON.parse(raw) as unknown;
+    } catch {
+      params[key] = raw;
+    }
+  }
+  return Object.keys(params).length > 0 ? params : undefined;
+}
+
 function isRemoteSource(schema: JsonSchema) {
   const properties = schema.properties ?? {};
   return Boolean(properties.url && properties.valueKey && properties.labelKey);
 }
 
+function isSearchFieldItem(schema: JsonSchema) {
+  const properties = schema.properties ?? {};
+  const types = properties.type?.enum ?? [];
+  return Boolean(
+    properties.name &&
+      properties.label &&
+      properties.type &&
+      types.includes("resizeSelect") &&
+      !types.includes("textarea") &&
+      !types.includes("switch"),
+  );
+}
+
 function RemoteSourceFields({
-  schema,
   value,
   onChange,
 }: {
-  schema: JsonSchema;
+  schema?: JsonSchema;
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
   const record = (value ?? {}) as Record<string, unknown>;
+  const [open, setOpen] = useState(false);
+  const url = typeof record.url === "string" ? record.url.trim() : "";
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_28px] items-center gap-2">
+        <span className="text-xs text-[#595959]">接口</span>
+        <ApiSelect
+          value={url}
+          method={typeof record.method === "string" ? record.method : undefined}
+          usage="options"
+          onSelect={(api) => onChange(applyOptionsApi(record, api))}
+        />
+        <button
+          type="button"
+          className="flex h-7 w-7 items-center justify-center rounded border border-[#d9d9d9] text-[#595959]"
+          aria-label="高级设置"
+          onClick={() => setOpen(true)}
+        >
+          <GearIcon />
+        </button>
+      </div>
+      {open ? (
+        <RemoteSourceDialog
+          value={record}
+          onClose={() => setOpen(false)}
+          onConfirm={(next) => {
+            onChange(next);
+            setOpen(false);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function RemoteSourceDialog({
+  value,
+  onClose,
+  onConfirm,
+}: {
+  value: Record<string, unknown>;
+  onClose: () => void;
+  onConfirm: (value: Record<string, unknown>) => void;
+}) {
+  const { apis } = useBizApis();
+  const [draft, setDraft] = useState<Record<string, unknown>>(() => {
+    const next = { ...value };
+    delete next.labelSearchKey;
+    delete next.descriptionSearchKey;
+    if (!Array.isArray(next.searchKeys)) {
+      const legacy = [value.labelSearchKey, value.descriptionSearchKey]
+        .map((item) => (typeof item === "string" ? item.trim() : ""))
+        .filter(Boolean);
+      next.searchKeys = legacy.length > 0 ? [...new Set(legacy)] : autoSearchKeys(next);
+    }
+    return next;
+  });
+  const initialParams = readParams(value.params);
+  const [useFieldList, setUseFieldList] = useState(
+    Array.isArray(initialParams.useFieldList) ? initialParams.useFieldList.map(String) : [],
+  );
+  const [fieldsManual, setFieldsManual] = useState(
+    Array.isArray(initialParams.useFieldList) && initialParams.useFieldList.length > 0,
+  );
+  const [searchKeys, setSearchKeys] = useState(() => {
+    if (Array.isArray(value.searchKeys)) {
+      return readSearchKeys(value.searchKeys);
+    }
+    const legacy = [value.labelSearchKey, value.descriptionSearchKey]
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter(Boolean);
+    return legacy.length > 0 ? [...new Set(legacy)] : autoSearchKeys(value);
+  });
+  const [searchManual, setSearchManual] = useState(
+    Array.isArray(value.searchKeys) ||
+      typeof value.labelSearchKey === "string" ||
+      typeof value.descriptionSearchKey === "string",
+  );
+  const [pageSize, setPageSize] = useState(initialParams.pageSize == null ? "" : String(initialParams.pageSize));
+  const [filters, setFilters] = useState(readFilters(initialParams));
   const [testing, setTesting] = useState(false);
   const [preview, setPreview] = useState<ApiPreviewResult | null>(null);
   const [error, setError] = useState("");
-  const url = typeof record.url === "string" ? record.url.trim() : "";
+  const url = typeof draft.url === "string" ? draft.url.trim() : "";
+  const api = matchBizApi(apis, url, typeof draft.method === "string" ? draft.method : undefined);
+  const fieldOptions = api?.fields ?? [];
+  const searchFieldOptions = fieldOptions.filter((field) => !field.type || field.type === "text");
+  useEffect(() => {
+    if (fieldsManual || !api?.useFieldList) {
+      return;
+    }
+    setUseFieldList(autoUseFieldList(draft, api.fields));
+  }, [api, draft.descriptionKey, draft.labelKey, draft.valueKey, fieldsManual]);
+  useEffect(() => {
+    if (searchManual) {
+      return;
+    }
+    setSearchKeys(autoSearchKeys(draft, api?.fields));
+  }, [api, draft.descriptionKey, draft.labelKey, searchManual]);
+  const update = (patch: Record<string, unknown>) => setDraft((current) => ({ ...current, ...patch }));
+  const confirm = () => {
+    const sendFields = api ? Boolean(api.useFieldList) : useFieldList.length > 0;
+    const params = writeParams(sendFields ? useFieldList : undefined, pageSize, filters);
+    const next = { ...draft };
+    delete next.labelSearchKey;
+    delete next.descriptionSearchKey;
+    if (searchFieldOptions.length > 0 || searchKeys.length > 0) {
+      next.searchKeys = searchKeys;
+    } else {
+      delete next.searchKeys;
+    }
+    if (params) {
+      next.params = params;
+    } else {
+      delete next.params;
+    }
+    onConfirm(next);
+  };
   const test = () => {
     if (!url) {
       return;
     }
+    const sendFields = api ? Boolean(api.useFieldList) : useFieldList.length > 0;
+    const params = writeParams(sendFields ? useFieldList : undefined, pageSize, filters) ?? {};
     setTesting(true);
     setPreview(null);
     setError("");
-    previewApi({
-      url,
-      method: record.method === "POST" ? "POST" : "GET",
-    })
+    previewApi(
+      {
+        url,
+        method: draft.method === "POST" ? "POST" : "GET",
+      },
+      { ...params, page: 1, pageSize: params.pageSize ?? 10 },
+    )
       .then(setPreview)
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : "请求失败");
@@ -350,52 +607,245 @@ function RemoteSourceFields({
       .finally(() => setTesting(false));
   };
   return (
-    <div className="flex flex-col gap-2">
-      <FieldRow label="接口">
-        <ApiSelect
-          value={url}
-          method={typeof record.method === "string" ? record.method : undefined}
-          usage="options"
-          onSelect={(api) =>
-            onChange(
-              api
-                ? {
-                    ...record,
-                    url: api.url,
-                    method: api.method === "POST" ? "POST" : "GET",
-                    listKey: api.listKey,
-                    valueKey: api.valueKey,
-                    labelKey: api.labelKey,
-                  }
-                : { ...record, url: "" },
-            )
-          }
-        />
-      </FieldRow>
-      {Object.entries(schema.properties ?? {})
-        .filter(([key]) => key !== "url")
-        .map(([key, child]) => (
-        <FieldRow key={key} label={labelOf(key)}>
-          <LeafControl
-            schema={child}
-            value={record[key]}
-            required={schema.required?.includes(key) ?? false}
-            placeholder={labelOf(key)}
-            captioned
-            onChange={(next) => onChange({ ...record, [key]: next })}
+    <Dialog
+      title="高级设置"
+      width={800}
+      onClose={onClose}
+      footer={
+        <>
+          <DialogButton onClick={onClose}>取消</DialogButton>
+          <DialogButton primary onClick={confirm}>
+            确认
+          </DialogButton>
+        </>
+      }
+    >
+      <div className="mb-4 border-b border-[#1677ff] pb-2 text-sm text-[#1677ff]">接口设置</div>
+      <div className="flex flex-col gap-4">
+        <SettingRow label="发送方式">
+          <div className="flex">
+            {(["GET", "POST"] as const).map((method, index) => (
+              <button
+                key={method}
+                type="button"
+                className={`h-8 border px-4 text-sm ${index === 0 ? "rounded-l" : "rounded-r border-l-0"} ${
+                  (draft.method ?? "GET") === method
+                    ? "border-[#1677ff] bg-[#1677ff] text-white"
+                    : "border-[#d9d9d9] bg-white"
+                }`}
+                onClick={() => update({ method })}
+              >
+                {method}
+              </button>
+            ))}
+          </div>
+        </SettingRow>
+        <SettingRow label="接口" required>
+          <ApiSelect
+            className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+            value={url}
+            method={typeof draft.method === "string" ? draft.method : undefined}
+            usage="options"
+            onSelect={(nextApi) => {
+              const next = applyOptionsApi(draft, nextApi);
+              setDraft(next);
+              const params = readParams(next.params);
+              setUseFieldList(Array.isArray(params.useFieldList) ? params.useFieldList.map(String) : []);
+              setFieldsManual(false);
+              setSearchKeys(readSearchKeys(next.searchKeys));
+              setSearchManual(false);
+            }}
           />
-        </FieldRow>
-      ))}
-      <button
-        type="button"
-        className="h-7 rounded-md border border-input bg-background text-xs"
-        disabled={!url || testing}
-        onClick={test}
-      >
-        {testing ? "请求中" : "测试接口"}
-      </button>
-      <ApiPreview result={preview} error={error} />
-    </div>
+        </SettingRow>
+        {url.includes(":") ? (
+          <SettingRow label="接口地址" required>
+            <input
+              className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+              value={url}
+              onChange={(event) => update({ url: event.target.value })}
+            />
+          </SettingRow>
+        ) : null}
+        <SettingRow label="列表字段">
+          <input
+            className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+            placeholder="如 data.list"
+            value={typeof draft.listKey === "string" ? draft.listKey : ""}
+            onChange={(event) => update({ listKey: event.target.value || undefined })}
+          />
+        </SettingRow>
+        <SettingRow label="值字段">
+          <input
+            className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+            placeholder="如 material"
+            value={typeof draft.valueKey === "string" ? draft.valueKey : ""}
+            onChange={(event) => update({ valueKey: event.target.value || undefined })}
+          />
+        </SettingRow>
+        <SettingRow label="名称字段">
+          <input
+            className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+            placeholder="如 materialDesc"
+            value={typeof draft.labelKey === "string" ? draft.labelKey : ""}
+            onChange={(event) => update({ labelKey: event.target.value || undefined })}
+          />
+        </SettingRow>
+        <SettingRow label="描述字段">
+          <input
+            className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+            placeholder="选填"
+            value={typeof draft.descriptionKey === "string" ? draft.descriptionKey : ""}
+            onChange={(event) => update({ descriptionKey: event.target.value || undefined })}
+          />
+        </SettingRow>
+        <div className="border-t border-[#f0f0f0] pt-3 text-sm text-[#1677ff]">请求参数</div>
+        {searchFieldOptions.length > 0 ? (
+          <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-3">
+            <span className="pt-1 text-right text-sm text-[#595959]">搜索字段</span>
+            <div className="flex flex-wrap gap-2">
+              {searchFieldOptions.map((field) => {
+                const checked = searchKeys.includes(field.name);
+                return (
+                  <label key={field.name} className="flex items-center gap-1 text-sm text-[#262626]">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        setSearchManual(true);
+                        setSearchKeys((current) =>
+                          checked ? current.filter((name) => name !== field.name) : [...current, field.name],
+                        );
+                      }}
+                    />
+                    {field.label}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+        {api?.useFieldList ? (
+          <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-3">
+            <span className="pt-1 text-right text-sm text-[#595959]">返回字段</span>
+            <div className="flex flex-wrap gap-2">
+              {fieldOptions.map((field) => {
+                const checked = useFieldList.includes(field.name);
+                return (
+                  <label key={field.name} className="flex items-center gap-1 text-sm text-[#262626]">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        setFieldsManual(true);
+                        setUseFieldList((current) =>
+                          checked ? current.filter((name) => name !== field.name) : [...current, field.name],
+                        );
+                      }}
+                    />
+                    {field.label}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+        <SettingRow label="每页条数">
+          <input
+            className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+            placeholder="双列默认 10，普通选择默认 100"
+            value={pageSize}
+            onChange={(event) => setPageSize(event.target.value)}
+          />
+        </SettingRow>
+        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-3">
+          <span className="pt-1 text-right text-sm text-[#595959]">固定条件</span>
+          <div className="flex flex-col gap-2">
+            {filters.map((row, index) => (
+              <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
+                <input
+                  className="h-8 rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+                  placeholder="参数名"
+                  value={row.key}
+                  onChange={(event) =>
+                    setFilters((current) =>
+                      current.map((item, currentIndex) =>
+                        currentIndex === index ? { ...item, key: event.target.value } : item,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  className="h-8 rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+                  placeholder="参数值"
+                  value={row.value}
+                  onChange={(event) =>
+                    setFilters((current) =>
+                      current.map((item, currentIndex) =>
+                        currentIndex === index ? { ...item, value: event.target.value } : item,
+                      ),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="text-sm text-[#cf1322]"
+                  onClick={() => setFilters((current) => current.filter((_, currentIndex) => currentIndex !== index))}
+                >
+                  删除
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="w-fit text-sm text-[#1677ff]"
+              onClick={() => setFilters((current) => [...current, { key: "", value: "" }])}
+            >
+              + 添加条件
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 pl-[5.5rem]">
+          <button
+            type="button"
+            className="h-8 w-fit rounded border border-[#d9d9d9] px-3 text-sm disabled:text-[#bfbfbf]"
+            disabled={!url || testing}
+            onClick={test}
+          >
+            {testing ? "请求中" : "测试接口"}
+          </button>
+          <ApiPreview result={preview} error={error} />
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function SettingRow({
+  label,
+  required = false,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <label className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
+      <span className="text-right text-sm text-[#595959]">
+        {required ? <span className="mr-1 text-[#cf1322]">*</span> : null}
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+      <circle cx="8" cy="8" r="2.2" />
+      <path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
+    </svg>
   );
 }
 
@@ -474,6 +924,7 @@ function FieldBlock({
       return (
         <ColumnField
           value={record[name]}
+          source={record.source}
           widgets={item.properties.widget.enum ?? ["text"]}
           onChange={(next) => onChange({ ...record, [name]: next })}
           renderDetail={(column, change) => (
@@ -483,6 +934,18 @@ function FieldBlock({
               onChange={change}
               hiddenKeys={["title", "dataIndex", "widget", "formatter"]}
             />
+          )}
+        />
+      );
+    }
+    if (isSearchFieldItem(item)) {
+      return (
+        <SearchField
+          value={record[name]}
+          types={item.properties?.type?.enum ?? ["input", "select", "resizeSelect", "date"]}
+          onChange={(next) => onChange({ ...record, [name]: next })}
+          renderDetail={(field, change) => (
+            <PropsForm schema={item} value={field} onChange={change} hiddenKeys={["name", "label", "type"]} />
           )}
         />
       );
@@ -678,9 +1141,32 @@ function KindFields({
   );
   const advanced = keys.filter((key) => chromeKeys.has(key) && !hidden.has(key) && !specific.includes(key));
   const filled = advanced.filter((key) => isFilled(record[key])).length;
+  const change = (next: unknown) => {
+    const patched = (next ?? {}) as Record<string, unknown>;
+    if (patched.name !== record.name || patched.multiple !== record.multiple || patched.type !== record.type) {
+      onChange(syncOutputKey(record, patched));
+      return;
+    }
+    onChange(patched);
+  };
   const render = (key: string, captioned = true) => {
     if (key === "options" && properties.optionsSource?.properties?.url) {
-      return <DropdownSource key={key} schema={schema} record={record} onChange={onChange} />;
+      return <DropdownSource key={key} schema={schema} record={record} onChange={change} />;
+    }
+    if (key === "outputKey") {
+      const shown =
+        typeof record.outputKey === "string" && record.outputKey.trim()
+          ? record.outputKey
+          : defaultFieldOutputKey(record);
+      return (
+        <FieldRow key={key} label="出参">
+          <input
+            className={controlClass}
+            value={shown}
+            onChange={(event) => change({ ...record, outputKey: event.target.value || undefined })}
+          />
+        </FieldRow>
+      );
     }
     return (
       <FieldBlock
@@ -690,7 +1176,7 @@ function KindFields({
         child={properties[key]}
         record={record}
         captioned={captioned}
-        onChange={onChange}
+        onChange={change}
       />
     );
   };

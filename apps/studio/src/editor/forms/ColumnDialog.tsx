@@ -1,7 +1,11 @@
 import { loadPageData } from "@ai-admin/component-kit";
+import type { PageSource } from "@ai-admin/page-schema";
 import { Fragment, useState, type ReactNode } from "react";
+import { matchBizApi } from "../../api/biz-apis";
 import { useStudioSource } from "../../spec/source-context";
 import { Dialog, DialogButton } from "../../ui/dialog";
+import { useBizApis } from "./ApiSelect";
+import { DragHandle, dragRowClass, moveItem, useRowDrag } from "./row-drag";
 
 type Column = {
   title?: string;
@@ -46,6 +50,74 @@ function readColumns(value: unknown): Column[] {
   return Array.isArray(value) ? (value as Column[]) : [];
 }
 
+function readSource(value: unknown): PageSource | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.url !== "string") {
+    return undefined;
+  }
+  return {
+    url: record.url,
+    method: record.method === "POST" || record.method === "GET" ? record.method : undefined,
+    dataKey: typeof record.dataKey === "string" ? record.dataKey : undefined,
+    listKey: typeof record.listKey === "string" ? record.listKey : undefined,
+    totalKey: typeof record.totalKey === "string" ? record.totalKey : undefined,
+  };
+}
+
+type PulledField = {
+  name: string;
+  label: string;
+  type?: string;
+  sample?: unknown;
+};
+
+const extraFieldLabels: Record<string, string> = {
+  id: "编号",
+  tenantId: "租户",
+  createdBy: "创建人",
+  lastUpdatedBy: "最近修改人",
+};
+
+function collectRecordKeys(records: Record<string, unknown>[]) {
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  for (const record of records) {
+    for (const key of Object.keys(record)) {
+      if (!seen.has(key)) {
+        seen.add(key);
+        keys.push(key);
+      }
+    }
+  }
+  return keys;
+}
+
+function inferType(value: unknown) {
+  if (typeof value === "boolean") {
+    return "boolean";
+  }
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    return "datetime";
+  }
+  return undefined;
+}
+
+function columnFromField(field: PulledField): Column {
+  const type = field.type ?? inferType(field.sample);
+  const column: Column = {
+    title: field.label || field.name,
+    dataIndex: field.name,
+    widget: type === "boolean" ? "switch" : "text",
+  };
+  if (type === "datetime") {
+    column.formatter = "datetime";
+  }
+  return column;
+}
+
 function countColumns(columns: Column[]): number {
   return columns.reduce((sum, column) => sum + 1 + countColumns(column.children ?? []), 0);
 }
@@ -81,11 +153,13 @@ function removeAt(columns: Column[], path: number[]): Column[] {
 
 export function ColumnField({
   value,
+  source,
   widgets,
   onChange,
   renderDetail,
 }: {
   value: unknown;
+  source?: unknown;
   widgets: string[];
   onChange: (value: unknown) => void;
   renderDetail: (column: unknown, onChange: (value: unknown) => void) => ReactNode;
@@ -101,6 +175,7 @@ export function ColumnField({
       {open ? (
         <ColumnDialog
           columns={columns}
+          source={readSource(source)}
           widgets={widgets}
           renderDetail={renderDetail}
           onClose={() => setOpen(false)}
@@ -116,49 +191,88 @@ export function ColumnField({
 
 function ColumnDialog({
   columns,
+  source,
   widgets,
   renderDetail,
   onClose,
   onConfirm,
 }: {
   columns: Column[];
+  source?: PageSource;
   widgets: string[];
   renderDetail: (column: unknown, onChange: (value: unknown) => void) => ReactNode;
   onClose: () => void;
   onConfirm: (columns: Column[]) => void;
 }) {
-  const source = useStudioSource();
+  const pageSource = useStudioSource();
+  const { apis } = useBizApis();
   const [draft, setDraft] = useState(columns);
   const [generating, setGenerating] = useState(false);
   const [message, setMessage] = useState("");
   const [detailPath, setDetailPath] = useState<number[] | null>(null);
+  const [pulled, setPulled] = useState<PulledField[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
   const rows = flatten(draft);
+  const listSource = source?.url?.trim() ? source : pageSource;
+  const existing = new Set(rows.map((row) => row.column.dataIndex).filter(Boolean));
+  const drag = useRowDrag((from, to) => {
+    const fromPath = parsePath(from);
+    const toPath = parsePath(to);
+    if (!fromPath || !toPath) {
+      return;
+    }
+    setDraft((current) => moveAt(current, fromPath, toPath));
+    setDetailPath((current) => remapPath(current, fromPath, toPath));
+  });
 
-  const generate = () => {
-    if (!source?.url?.trim()) {
-      setMessage("先在页面数据源里填写接口");
+  const pullFields = () => {
+    if (!listSource?.url?.trim()) {
+      setMessage("先在表格数据源里选择列表接口");
       return;
     }
     setGenerating(true);
     setMessage("");
-    loadPageData(source, { page: 1, pageSize: 1 })
+    const api = matchBizApi(apis, listSource.url, listSource.method);
+    loadPageData(listSource, { page: 1, pageSize: 20 })
       .then((data) => {
-        const sample = data.records[0];
-        if (!sample) {
-          setMessage("接口没有返回数据");
+        const catalog = new Map((api?.fields ?? []).map((field) => [field.name, field]));
+        const keys = collectRecordKeys(data.records);
+        const names = keys.length > 0 ? keys : [...catalog.keys()];
+        if (names.length === 0) {
+          setPulled([]);
+          setPicked([]);
+          setMessage("接口没有返回字段");
           return;
         }
-        const existing = new Set(flatten(draft).map((row) => row.column.dataIndex).filter(Boolean));
-        const created = Object.keys(sample)
-          .filter((key) => !existing.has(key))
-          .map((key) => ({ title: key, dataIndex: key, widget: "text" }));
-        setDraft((current) => [...current, ...created]);
-        setMessage(created.length > 0 ? `已生成 ${created.length} 个字段` : "字段已存在");
+        const sample = data.records[0] ?? {};
+        const fields = names.map((name) => {
+          const known = catalog.get(name);
+          return {
+            name,
+            label: known?.label || extraFieldLabels[name] || name,
+            type: known?.type ?? inferType(sample[name]),
+            sample: sample[name],
+          };
+        });
+        setPulled(fields);
+        setPicked(fields.filter((field) => !existing.has(field.name)).map((field) => field.name));
+        setMessage(`已拉到 ${fields.length} 个字段，勾选后批量加入`);
       })
       .catch((reason: unknown) => {
         setMessage(reason instanceof Error ? reason.message : "请求失败");
       })
       .finally(() => setGenerating(false));
+  };
+
+  const addPicked = () => {
+    const created = pulled.filter((field) => picked.includes(field.name) && !existing.has(field.name)).map(columnFromField);
+    if (created.length === 0) {
+      setMessage("没有可加入的字段");
+      return;
+    }
+    setDraft((current) => [...current, ...created]);
+    setPicked([]);
+    setMessage(`已加入 ${created.length} 个字段，可逐列改标题和展示`);
   };
 
   return (
@@ -181,7 +295,7 @@ function ColumnDialog({
         ) : (
           <table className="w-full table-fixed border-collapse text-xs">
             <colgroup>
-              <col className="w-12" />
+              <col className="w-16" />
               <col />
               <col />
               <col className="w-28" />
@@ -198,10 +312,25 @@ function ColumnDialog({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, index) => (
-                <Fragment key={row.path.join("-")}>
-                <tr className="border-t border-[#f0f0f0]">
-                  <td className="px-2 align-middle text-[#8c8c8c]">{index + 1}</td>
+              {rows.map((row, index) => {
+                const id = row.path.join("-");
+                return (
+                <Fragment key={id}>
+                <tr
+                  className={`border-t border-[#f0f0f0] ${dragRowClass(drag.dragging === id, drag.over === id && drag.dragging !== id)}`}
+                  onDragOver={drag.overRow(id)}
+                  onDrop={drag.drop(id)}
+                >
+                  <td className="px-1 align-middle text-[#8c8c8c]">
+                    <div className="flex items-center gap-0.5" style={{ paddingLeft: row.depth * 10 }}>
+                      <DragHandle
+                        label={`拖动第 ${index + 1} 列`}
+                        onDragStart={drag.start(id)}
+                        onDragEnd={drag.end}
+                      />
+                      <span>{index + 1}</span>
+                    </div>
+                  </td>
                   <td className="px-2 py-1.5">
                     <input
                       className={inputClass}
@@ -298,13 +427,14 @@ function ColumnDialog({
                         }
                       />
                       <p className="mt-1 text-[11px] text-[#8c8c8c]">
-                        参数是 value、row、page。page.state 是页面状态，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是数据源。
+                        参数是 value、row、page。page.state 是页面状态，按名称读取，例如 page.state.overview。page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是数据源。
                       </p>
                     </td>
                   </tr>
                 ) : null}
                 </Fragment>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -314,6 +444,49 @@ function ColumnDialog({
           {renderDetail(columnAt(draft, detailPath), (next) =>
             setDraft((current) => replaceAt(current, detailPath, next as Column)),
           )}
+        </div>
+      ) : null}
+      {pulled.length > 0 ? (
+        <div className="mt-3 rounded border border-[#f0f0f0]">
+          <div className="flex items-center justify-between border-b border-[#f0f0f0] bg-[#fafafa] px-3 py-2">
+            <span className="text-xs text-[#595959]">接口返回字段（{pulled.length}）</span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                className="text-xs text-[#1677ff]"
+                onClick={() => setPicked(pulled.filter((field) => !existing.has(field.name)).map((field) => field.name))}
+              >
+                全选未配置
+              </button>
+              <button type="button" className="text-xs text-[#1677ff]" disabled={picked.length === 0} onClick={addPicked}>
+                添加所选
+              </button>
+            </div>
+          </div>
+          <div className="grid max-h-40 grid-cols-2 gap-x-4 gap-y-1 overflow-auto px-3 py-2">
+            {pulled.map((field) => {
+              const used = existing.has(field.name);
+              return (
+                <label key={field.name} className="flex min-w-0 items-center gap-2 text-xs text-[#262626]">
+                  <input
+                    type="checkbox"
+                    disabled={used}
+                    checked={used || picked.includes(field.name)}
+                    onChange={(event) =>
+                      setPicked((current) =>
+                        event.target.checked
+                          ? [...current, field.name]
+                          : current.filter((name) => name !== field.name),
+                      )
+                    }
+                  />
+                  <span className="truncate">{field.label}</span>
+                  <span className="truncate font-mono text-[#8c8c8c]">{field.name}</span>
+                  {used ? <span className="shrink-0 text-[#8c8c8c]">已配置</span> : null}
+                </label>
+              );
+            })}
+          </div>
         </div>
       ) : null}
       <div className="mt-3 flex items-center justify-between">
@@ -329,10 +502,11 @@ function ColumnDialog({
         >
           + 添加字段
         </button>
-        <button type="button" className="text-xs text-[#8c8c8c]" disabled={generating} onClick={generate}>
-          {generating ? "生成中" : "基于接口自动生成字段"}
+        <button type="button" className="text-xs text-[#1677ff]" disabled={generating} onClick={pullFields}>
+          {generating ? "拉取中" : "拉取接口字段"}
         </button>
       </div>
+      <p className="mt-2 text-xs text-[#8c8c8c]">拖动序号左侧手柄可调整列的展示顺序。表头子列只在同一组里移动。</p>
       {message ? <p className="mt-2 text-xs text-[#8c8c8c]">{message}</p> : null}
     </Dialog>
   );
@@ -365,4 +539,60 @@ function flatten(columns: Column[], path: number[] = [], depth = 0): { column: C
     const next = [...path, index];
     return [{ column, path: next, depth }, ...flatten(column.children ?? [], next, depth + 1)];
   });
+}
+
+function parsePath(value: string) {
+  if (!value) {
+    return null;
+  }
+  const path = value.split("-").map((part) => Number(part));
+  return path.every((part) => Number.isInteger(part) && part >= 0) ? path : null;
+}
+
+function sameParent(left: number[], right: number[]) {
+  return left.length === right.length && left.slice(0, -1).every((value, index) => value === right[index]);
+}
+
+function siblingsAt(columns: Column[], parent: number[]) {
+  if (parent.length === 0) {
+    return columns;
+  }
+  return columnAt(columns, parent).children ?? [];
+}
+
+function replaceSiblings(columns: Column[], parent: number[], next: Column[]): Column[] {
+  if (parent.length === 0) {
+    return next;
+  }
+  return replaceAt(columns, parent, { ...columnAt(columns, parent), children: next });
+}
+
+function moveAt(columns: Column[], from: number[], to: number[]) {
+  if (!sameParent(from, to)) {
+    return columns;
+  }
+  const parent = from.slice(0, -1);
+  return replaceSiblings(columns, parent, moveItem(siblingsAt(columns, parent), from[from.length - 1], to[to.length - 1]));
+}
+
+function remapPath(path: number[] | null, from: number[], to: number[]) {
+  if (!path || !sameParent(from, to) || path.length < from.length) {
+    return path;
+  }
+  const parent = from.slice(0, -1);
+  if (!parent.every((value, index) => path[index] === value)) {
+    return path;
+  }
+  const index = path[parent.length];
+  const fromIndex = from[from.length - 1];
+  const toIndex = to[to.length - 1];
+  let nextIndex = index;
+  if (index === fromIndex) {
+    nextIndex = toIndex;
+  } else if (fromIndex < toIndex && index > fromIndex && index <= toIndex) {
+    nextIndex = index - 1;
+  } else if (fromIndex > toIndex && index >= toIndex && index < fromIndex) {
+    nextIndex = index + 1;
+  }
+  return [...path.slice(0, parent.length), nextIndex, ...path.slice(parent.length + 1)];
 }

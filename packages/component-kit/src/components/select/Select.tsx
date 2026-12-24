@@ -1,7 +1,19 @@
 import type { FieldOption, RemoteSource } from "@ai-admin/page-schema";
 import { Form, Select as AntSelect, Typography } from "antd";
+import { useEffect, useState } from "react";
 import { requiredRules } from "../form/field-rules";
 import { useRemoteOptions } from "./remote-options";
+
+function useDebouncedKeyword(value: string, delay = 300) {
+  const [keyword, setKeyword] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setKeyword((current) => (current === value ? current : value));
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [delay, value]);
+  return keyword;
+}
 
 export function Select({
   name,
@@ -28,7 +40,10 @@ export function Select({
   value?: string;
   onChange?: (value: string) => void;
 }) {
-  const remote = useRemoteOptions(optionsSource, options);
+  const [keyword, setKeyword] = useState("");
+  const remoteEnabled = Boolean(optionsSource?.url?.trim());
+  const search = useDebouncedKeyword(remoteEnabled ? keyword : "");
+  const remote = useRemoteOptions(optionsSource, options, remoteEnabled ? { keyword: search } : undefined);
   const controlled = value !== undefined || onChange !== undefined;
   const select = (
     <AntSelect
@@ -39,9 +54,11 @@ export function Select({
       maxTagCount="responsive"
       loading={remote.loading}
       optionFilterProp="label"
+      filterOption={remoteEnabled ? false : undefined}
       placeholder={placeholder}
       style={{ width: width ?? "100%" }}
       options={remote.options}
+      onSearch={remoteEnabled ? setKeyword : undefined}
       optionRender={(option) => {
         const description = option.data.description;
         return (

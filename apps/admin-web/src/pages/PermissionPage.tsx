@@ -1,8 +1,8 @@
 import { useFeedback } from "@ai-admin/component-kit";
 import type { FormField } from "@ai-admin/page-schema";
 import { useEffect, useMemo, useState } from "react";
-import { accessApi, type Permission } from "../api/access";
-import { actionColumn, FormDialog, formatTime, includesText, PageStack, SearchPanel, TablePanel, text, useLoader } from "./shared";
+import { accessApi, type PageResult, type Permission } from "../api/access";
+import { actionColumn, FormDialog, formatTime, PageStack, SearchPanel, TablePanel, text, useLoader } from "./shared";
 
 const fields: FormField[] = [
   { name: "name", label: "权限点名称", type: "input", required: true },
@@ -12,31 +12,40 @@ const fields: FormField[] = [
   { name: "description", label: "说明", type: "textarea", span: 2 },
 ];
 
+const emptyPage: PageResult<Permission> = { items: [], total: 0, page: 1, pageSize: 10 };
+
 export function PermissionPage() {
   const feedback = useFeedback();
-  const permissions = useLoader(accessApi.listPermissions, [] as Permission[]);
   const [query, setQuery] = useState({ name: "", code: "", url: "" });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editing, setEditing] = useState<Permission | "new" | null>(null);
+  const permissions = useLoader(
+    () => accessApi.pagePermissions({ page, pageSize, name: query.name, code: query.code, url: query.url }),
+    emptyPage,
+  );
 
   useEffect(() => {
     void permissions.reload();
-  }, []);
+  }, [page, pageSize, query]);
 
   const records = useMemo(
     () =>
-      permissions.data
-        .filter(
-          (item) =>
-            includesText(item.name, query.name) && includesText(item.code, query.code) && includesText(item.url, query.url),
-        )
-        .map((item) => ({
-          ...item,
-          url: item.url ?? "",
-          updatedAt: formatTime(item.updatedAt),
-          actions: ["编辑", "删除"],
-        })),
-    [permissions.data, query],
+      permissions.data.items.map((item) => ({
+        ...item,
+        url: item.url ?? "",
+        updatedAt: formatTime(item.updatedAt),
+        actions: ["编辑", "删除"],
+      })),
+    [permissions.data.items],
   );
+
+  const reloadPage = async () => {
+    const result = await permissions.reload();
+    if (result && result.items.length === 0 && result.total > 0 && page > 1) {
+      setPage(page - 1);
+    }
+  };
 
   const remove = async (item: Permission) => {
     if (!(await feedback.confirm(`删除权限点「${item.name}」？`, "仍被菜单引用时不能删除。", true))) {
@@ -45,7 +54,7 @@ export function PermissionPage() {
     try {
       await accessApi.deletePermission(item.id);
       feedback.success("已删除");
-      await permissions.reload();
+      await reloadPage();
     } catch (error) {
       feedback.error(error instanceof Error ? error.message : "删除失败");
     }
@@ -59,11 +68,22 @@ export function PermissionPage() {
           { name: "code", label: "权限点编码", type: "input" },
           { name: "url", label: "url", type: "input" },
         ]}
-        onSearch={(values) => setQuery({ name: text(values.name), code: text(values.code), url: text(values.url) })}
+        onSearch={(values) => {
+          setQuery({ name: text(values.name), code: text(values.code), url: text(values.url) });
+          setPage(1);
+        }}
       />
       <TablePanel
         title="权限点"
         loading={permissions.loading}
+        pagination
+        page={page}
+        pageSize={pageSize}
+        total={permissions.data.total}
+        onPageChange={(nextPage, nextPageSize) => {
+          setPage(nextPage);
+          setPageSize(nextPageSize);
+        }}
         actions={[{ label: "新增", primary: true, onClick: () => setEditing("new") }]}
         columns={[
           { title: "权限点名称", dataIndex: "name", width: 200 },
@@ -74,9 +94,9 @@ export function PermissionPage() {
           actionColumn(120),
         ]}
         records={records}
-        onRefresh={permissions.reload}
+        onRefresh={reloadPage}
         onAction={(label, record) => {
-          const item = permissions.data.find((permission) => permission.id === record.id);
+          const item = permissions.data.items.find((permission) => permission.id === record.id);
           if (!item) {
             return;
           }
@@ -106,7 +126,7 @@ export function PermissionPage() {
             } else {
               await accessApi.updatePermission(editing.id, input);
             }
-            await permissions.reload();
+            await reloadPage();
           }}
         />
       ) : null}

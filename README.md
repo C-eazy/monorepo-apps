@@ -44,6 +44,10 @@ pnpm ops:apps
 | http://127.0.0.1:3000 | 历史日志，账号 `admin` / `admin` |
 | http://127.0.0.1:5174 | Studio |
 | http://127.0.0.1:5173 | 管理端 |
+| http://127.0.0.1:4300/docs | page-api 接口文档 |
+| http://127.0.0.1:4400/docs | permission-api 接口文档 |
+| http://127.0.0.1:4500/docs | client-permission-api 接口文档 |
+| http://127.0.0.1:4600/docs | admin-api 接口文档 |
 | http://127.0.0.1:4111 | Mastra，看 Agent 调用链 |
 | http://127.0.0.1:8080 | Keycloak |
 

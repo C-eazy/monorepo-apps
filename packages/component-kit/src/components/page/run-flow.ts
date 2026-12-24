@@ -10,6 +10,7 @@ import { Modal } from "antd";
 
 export type SourceSnapshot = {
   id: string;
+  data?: unknown;
   records: Record<string, unknown>[];
   total?: number;
   query: Record<string, unknown>;
@@ -19,7 +20,7 @@ export type SourceSnapshot = {
 export type SourceHandle = {
   id: string;
   reload: (query?: Record<string, unknown>) => Promise<SourceSnapshot>;
-  write: (patch: { records?: Record<string, unknown>[]; total?: number; query?: Record<string, unknown> }) => void;
+  write: (patch: { data?: unknown; records?: Record<string, unknown>[]; total?: number; query?: Record<string, unknown> }) => void;
   snapshot: () => SourceSnapshot;
   setError: (message: string) => void;
 };
@@ -32,6 +33,7 @@ export type FlowRegistry = {
 type PageView = {
   state: Record<string, unknown>;
   sources: Record<string, SourceSnapshot>;
+  data?: unknown;
   records: Record<string, unknown>[];
   total?: number;
   query: Record<string, unknown>;
@@ -137,6 +139,7 @@ function pageView(
   return {
     state: getState(),
     sources,
+    data: current?.data,
     records: current?.records ?? [],
     total: current?.total,
     query: current?.query ?? {},
@@ -485,7 +488,9 @@ function fieldMap(node: FlowNode, inputs: Record<string, unknown>) {
   const definition = actionByName(node.action ?? "");
   const fields: Record<string, unknown> = {};
   for (const field of definition?.fields ?? []) {
-    fields[field.name] = inputs[field.label];
+    const labeled = inputs[field.label];
+    fields[field.name] =
+      labeled !== undefined ? labeled : field.name === "path" ? (inputs["路径"] ?? inputs["名称"]) : labeled;
   }
   return fields;
 }
@@ -692,6 +697,9 @@ export async function executeFlow({
       const records = recordsOf(emitted);
       if (records) {
         outcome.targets[0].write({ records, total: records.length });
+      } else if (emitted && typeof emitted === "object") {
+        const payload = emitted as { data?: unknown };
+        outcome.targets[0].write({ data: payload.data !== undefined ? payload.data : emitted });
       }
     }
     trace.push({

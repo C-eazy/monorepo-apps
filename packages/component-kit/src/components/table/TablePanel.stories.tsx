@@ -8,15 +8,16 @@ const initialRecords = [
   { id: "2", sub: "publisher-01", displayName: "李发布", status: "停用", actions: ["编辑", "启用"] },
 ];
 
-function TablePanelDemo() {
+function TablePanelDemo({ title, height, pagination }: { title: string; height: number; pagination: boolean }) {
   const [records, setRecords] = useState(initialRecords);
   const [message, setMessage] = useState("");
   const [creating, setCreating] = useState(false);
   return (
     <div style={{ background: "#f5f5f5", padding: 16 }}>
       <TablePanel
-        title="成员"
-        height={240}
+        title={title}
+        height={height}
+        pagination={pagination}
         actions={[{ label: "登记成员", primary: true, onClick: () => setCreating(true) }]}
         columns={[
           { title: "账号标识", dataIndex: "sub", width: 160 },
@@ -57,6 +58,12 @@ function TablePanelDemo() {
 const meta = {
   title: "Components/TablePanel",
   component: TablePanelDemo,
+  args: { title: "成员", height: 240, pagination: false },
+  argTypes: {
+    title: { control: "text", description: "面板标题。" },
+    height: { control: "number", description: "表格高度，单位像素。" },
+    pagination: { control: "boolean", description: "是否显示分页。" },
+  },
 } satisfies Meta<typeof TablePanelDemo>;
 
 export default meta;

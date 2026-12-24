@@ -21,6 +21,11 @@ export function TablePanel({
   loading,
   treeField,
   height = 560,
+  pagination = false,
+  page,
+  pageSize,
+  total,
+  onPageChange,
   onRefresh,
   onAction,
 }: {
@@ -31,14 +36,19 @@ export function TablePanel({
   loading?: boolean;
   treeField?: string;
   height?: number;
-  onRefresh?: () => void | Promise<void>;
+  pagination?: boolean;
+  page?: number;
+  pageSize?: number;
+  total?: number;
+  onPageChange?: (page: number, pageSize: number) => void;
+  onRefresh?: () => void | Promise<unknown>;
   onAction?: (label: string, record: Record<string, unknown>) => void;
 }) {
   const props: TableProps = {
     title: "",
     description: "",
     columns,
-    pagination: false,
+    pagination,
     showHeader: true,
     rowSelection: "none",
     showIndex: !treeField,
@@ -62,8 +72,12 @@ export function TablePanel({
       <Table
         props={props}
         records={records}
+        total={total}
+        page={page}
+        pageSize={pageSize}
         loading={loading}
         treeField={treeField}
+        onPageChange={onPageChange}
         onRefresh={onRefresh}
         onCellClick={(cell) => {
           if (cell.field === "actions" && typeof cell.value === "string" && cell.record) {

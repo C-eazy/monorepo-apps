@@ -62,9 +62,18 @@ const meta = {
   title: "Components/Form",
   args: productForm,
   argTypes: {
-    title: { control: "text", name: "标题" },
-    columns: { control: { type: "number", min: 1, max: 3 }, name: "列数" },
-    labelWidth: { control: { type: "number", min: 48, max: 240 }, name: "标签宽" },
+    title: { control: "text", description: "表单标题。" },
+    description: { control: "text", description: "标题下方的说明文字。" },
+    columns: { control: { type: "number", min: 1, max: 3 }, description: "一行放几列，范围 1 到 3。" },
+    labelWidth: {
+      control: { type: "number", min: 48, max: 240 },
+      description: "标签宽度，单位像素。填写后标签和控件排在同一行。",
+    },
+    fields: {
+      control: "object",
+      description:
+        "字段列表。每项包含 name、label、type。type 可以是 input、textarea、number、select、resizeSelect、date、switch。required 表示必填，span 表示占几列，placeholder、disabled、multiple、outputKey、picker、min、max、options、optionsSource 按字段类型使用。outputKey 是提交参数名，单选默认字段名，多选默认字段名加 List。回填仍按字段名取值。",
+    },
   },
   render: (args) => <Playground {...args} />,
 } satisfies Meta<FormProps>;
@@ -117,6 +126,7 @@ export const RemoteOptions: Story = {
         label: "备选供应商",
         type: "resizeSelect",
         multiple: true,
+        outputKey: "backupsList",
         span: 2,
         optionsSource: {
           url: `data:application/json,${encodeURIComponent(JSON.stringify(supplierResponse))}`,

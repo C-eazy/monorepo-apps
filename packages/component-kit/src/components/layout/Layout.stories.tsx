@@ -24,18 +24,22 @@ export default meta;
 const alignControl = {
   control: "select" as const,
   options: ["start", "center", "end"],
-  name: "对齐",
+  description: "子项在交叉轴上的对齐方式：start、center、end。",
 };
 
 const gapControl = {
   control: { type: "number" as const, min: 0 },
-  name: "间距",
+  description: "子项之间的间距，单位像素。",
 };
 
 export const Stack: StoryObj<StackProps> = {
   args: { direction: "vertical", align: "start", gap: 16 },
   argTypes: {
-    direction: { control: "select", options: ["vertical", "horizontal"], name: "方向" },
+    direction: {
+      control: "select",
+      options: ["vertical", "horizontal"],
+      description: "排列方向。vertical 纵向，horizontal 横向。",
+    },
     align: alignControl,
     gap: gapControl,
   },
@@ -72,7 +76,7 @@ export const Column: StoryObj<FlowProps> = {
 export const Grid: StoryObj<GridProps> = {
   args: { columns: 2, gap: 16 },
   argTypes: {
-    columns: { control: { type: "number", min: 1, max: 6 }, name: "列数" },
+    columns: { control: { type: "number", min: 1, max: 6 }, description: "一行放几列，范围 1 到 6。" },
     gap: gapControl,
   },
   render: (props) => (
@@ -85,7 +89,7 @@ export const Grid: StoryObj<GridProps> = {
 
 export const Card: StoryObj<CardProps> = {
   args: { title: "卡片" },
-  argTypes: { title: { control: "text", name: "标题" } },
+  argTypes: { title: { control: "text", description: "卡片标题。" } },
   render: (props) => <CardLayout props={props}>{heading}</CardLayout>,
 };
 
@@ -114,14 +118,14 @@ export const Tabs: StoryObj<TabsProps> = {
     centered: false,
   },
   argTypes: {
-    type: { control: "select", options: ["line", "card"], name: "样式" },
-    size: { control: "select", options: ["small", "middle", "large"], name: "尺寸" },
+    type: { control: "select", options: ["line", "card"], description: "页签样式。line 为下划线，card 为卡片。" },
+    size: { control: "select", options: ["small", "middle", "large"], description: "页签尺寸。" },
     placement: {
       control: "select",
       options: ["top", "bottom", "start", "end"],
-      name: "位置",
+      description: "页签位置。top、bottom 在上下，start、end 在左右。",
     },
-    centered: { control: "boolean", name: "居中" },
+    centered: { control: "boolean", description: "页签是否居中。" },
   },
   render: (props) => <TabsLayout props={props} panes={tabPanes} />,
 };

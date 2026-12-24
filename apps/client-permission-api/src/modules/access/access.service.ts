@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import { DatabaseService } from "../../database/database.service";
 import {
@@ -52,6 +52,29 @@ function uniqueIds(ids: string[]) {
   return [...new Set(ids)];
 }
 
+function text(value: unknown) {
+  return value == null ? "" : String(value).trim();
+}
+
+function wantsPage(query: Record<string, unknown>) {
+  return text(query.page) !== "" || text(query.pageSize) !== "";
+}
+
+function readPage(query: Record<string, unknown>) {
+  const page = Math.max(1, Number(query.page ?? 1) || 1);
+  const pageSize = Math.min(100, Math.max(1, Number(query.pageSize ?? 10) || 10));
+  return { page, pageSize, offset: (page - 1) * pageSize };
+}
+
+function like(value: string) {
+  return `%${value}%`;
+}
+
+function whereOf(conditions: Array<SQL | undefined>) {
+  const filters = conditions.filter((item): item is SQL => Boolean(item));
+  return filters.length ? and(...filters) : undefined;
+}
+
 @Injectable()
 export class AccessService {
   constructor(private readonly database: DatabaseService) {}
@@ -83,8 +106,21 @@ export class AccessService {
     return updated;
   }
 
-  async listSubjects() {
-    return this.database.db.select().from(subjects).orderBy(asc(subjects.sub));
+  async listSubjects(query: Record<string, unknown> = {}) {
+    const account = text(query.sub) || text(query.account);
+    const name = text(query.displayName) || text(query.name);
+    const where = whereOf([
+      account ? ilike(subjects.sub, like(account)) : undefined,
+      name ? ilike(subjects.displayName, like(name)) : undefined,
+    ]);
+    const ordered = this.database.db.select().from(subjects).where(where).orderBy(asc(subjects.sub));
+    if (!wantsPage(query)) {
+      return ordered;
+    }
+    const { page, pageSize, offset } = readPage(query);
+    const [totalRow] = await this.database.db.select({ total: count() }).from(subjects).where(where);
+    const items = await ordered.limit(pageSize).offset(offset);
+    return { items, total: Number(totalRow?.total ?? 0), page, pageSize };
   }
 
   async getSubject(sub: string) {
@@ -113,8 +149,23 @@ export class AccessService {
     return { tenantIds: rows.map((row) => row.tenantId) };
   }
 
-  async listPermissions() {
-    return this.database.db.select().from(permissions).orderBy(asc(permissions.code));
+  async listPermissions(query: Record<string, unknown> = {}) {
+    const name = text(query.name);
+    const code = text(query.code);
+    const url = text(query.url);
+    const where = whereOf([
+      name ? ilike(permissions.name, like(name)) : undefined,
+      code ? ilike(permissions.code, like(code)) : undefined,
+      url ? ilike(permissions.url, like(url)) : undefined,
+    ]);
+    const ordered = this.database.db.select().from(permissions).where(where).orderBy(asc(permissions.code));
+    if (!wantsPage(query)) {
+      return ordered;
+    }
+    const { page, pageSize, offset } = readPage(query);
+    const [totalRow] = await this.database.db.select({ total: count() }).from(permissions).where(where);
+    const items = await ordered.limit(pageSize).offset(offset);
+    return { items, total: Number(totalRow?.total ?? 0), page, pageSize };
   }
 
   async createPermission(input: PermissionInput) {
@@ -198,7 +249,7 @@ export class AccessService {
         .returning();
       return created;
     } catch (error) {
-      this.rethrow(error, "菜单不合法", "菜单引用的权限点不存在");
+      this.rethrow(error, "这个页面已经挂到菜单上", "菜单引用的权限点不存在");
     }
   }
 
@@ -230,7 +281,7 @@ export class AccessService {
         .returning();
       return updated;
     } catch (error) {
-      this.rethrow(error, "菜单不合法", "菜单引用的权限点不存在");
+      this.rethrow(error, "这个页面已经挂到菜单上", "菜单引用的权限点不存在");
     }
   }
 
@@ -242,8 +293,21 @@ export class AccessService {
     return deleted;
   }
 
-  async listPackages() {
-    return this.database.db.select().from(packages).orderBy(asc(packages.code));
+  async listPackages(query: Record<string, unknown> = {}) {
+    const name = text(query.name);
+    const status = text(query.status);
+    const where = whereOf([
+      name ? ilike(packages.name, like(name)) : undefined,
+      status === "active" || status === "disabled" ? eq(packages.status, status) : undefined,
+    ]);
+    const ordered = this.database.db.select().from(packages).where(where).orderBy(asc(packages.code));
+    if (!wantsPage(query)) {
+      return ordered;
+    }
+    const { page, pageSize, offset } = readPage(query);
+    const [totalRow] = await this.database.db.select({ total: count() }).from(packages).where(where);
+    const items = await ordered.limit(pageSize).offset(offset);
+    return { items, total: Number(totalRow?.total ?? 0), page, pageSize };
   }
 
   async createPackage(input: PackageInput) {
@@ -319,6 +383,20 @@ export class AccessService {
     return { packageId: id, menuIds };
   }
 
+  async listTenants() {
+    return this.database.db
+      .select({
+        tenantId: tenantPackages.tenantId,
+        packageId: packages.id,
+        packageCode: packages.code,
+        packageName: packages.name,
+        packageStatus: packages.status,
+      })
+      .from(tenantPackages)
+      .innerJoin(packages, eq(packages.id, tenantPackages.packageId))
+      .orderBy(asc(tenantPackages.tenantId));
+  }
+
   async getTenantPackage(tenantId: string) {
     const binding = await this.database.db.query.tenantPackages.findFirst({
       where: eq(tenantPackages.tenantId, tenantId),
@@ -342,14 +420,27 @@ export class AccessService {
     return saved;
   }
 
-  async listRoles(tenantId: string) {
-    const rows = await this.database.db
-      .select()
-      .from(roles)
-      .where(eq(roles.tenantId, tenantId))
-      .orderBy(asc(roles.sort), asc(roles.code));
+  async listRoles(tenantId: string, query: Record<string, unknown> = {}) {
+    const name = text(query.name);
+    const status = text(query.status);
+    const where = whereOf([
+      eq(roles.tenantId, tenantId),
+      name ? ilike(roles.name, like(name)) : undefined,
+      status === "active" || status === "disabled" ? eq(roles.status, status) : undefined,
+    ]);
+    const ordered = this.database.db.select().from(roles).where(where).orderBy(asc(roles.sort), asc(roles.code));
+    if (!wantsPage(query)) {
+      return this.withRoleMenus(await ordered);
+    }
+    const { page, pageSize, offset } = readPage(query);
+    const [totalRow] = await this.database.db.select({ total: count() }).from(roles).where(where);
+    const items = await this.withRoleMenus(await ordered.limit(pageSize).offset(offset));
+    return { items, total: Number(totalRow?.total ?? 0), page, pageSize };
+  }
+
+  private async withRoleMenus<T extends { id: string }>(rows: T[]) {
     if (rows.length === 0) {
-      return [];
+      return rows.map((role) => ({ ...role, menuIds: [] as string[] }));
     }
     const links = await this.database.db
       .select({ roleId: roleMenus.roleId, menuId: roleMenus.menuId })

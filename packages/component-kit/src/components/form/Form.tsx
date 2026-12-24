@@ -1,4 +1,4 @@
-import type { FormField, FormProps } from "@ai-admin/page-schema";
+import { fieldOutputKey, type FormField, type FormProps } from "@ai-admin/page-schema";
 import { Form as AntForm, Typography } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
@@ -138,7 +138,15 @@ export const Form = forwardRef<
 
   const read = () => {
     const raw = form.getFieldsValue(true) as Record<string, unknown>;
-    return Object.fromEntries(fieldsRef.current.map((field) => [field.name, fromControl(field, raw[field.name])]));
+    const next = { ...base.current };
+    for (const field of fieldsRef.current) {
+      const outputKey = fieldOutputKey(field);
+      if (outputKey !== field.name) {
+        delete next[field.name];
+      }
+      next[outputKey] = fromControl(field, raw[field.name]);
+    }
+    return next;
   };
 
   const fill = (data?: Record<string, unknown>) => {
@@ -146,16 +154,22 @@ export const Form = forwardRef<
     base.current = data ?? {};
     form.resetFields();
     form.setFieldsValue(
-      Object.fromEntries(fieldsRef.current.map((field) => [field.name, toControl(field, source[field.name])])),
+      Object.fromEntries(
+        fieldsRef.current.map((field) => {
+          const outputKey = fieldOutputKey(field);
+          const value = source[field.name] ?? (outputKey !== field.name ? source[outputKey] : undefined);
+          return [field.name, toControl(field, value)];
+        }),
+      ),
     );
   };
 
   useImperativeHandle(ref, () => ({
     fill,
-    values: () => ({ ...base.current, ...read() }),
+    values: () => read(),
     validate: async () => {
       await form.validateFields();
-      return { ...base.current, ...read() };
+      return read();
     },
   }));
 

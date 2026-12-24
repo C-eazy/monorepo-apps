@@ -69,15 +69,16 @@ pnpm dev:client-permission
 | POST | `/checks` | 检查用户在某租户是否有某权限码 |
 | GET | `/users/profile/access` | 当前用户在某租户的菜单和权限码 |
 | GET | `/users/profile/menus` | 当前用户在某租户可进入的菜单 |
-| GET / PUT | `/subjects`、`/subjects/:sub` | 用户 |
+| GET / PUT | `/subjects`、`/subjects/:sub` | 用户。列表带 `page` 或 `pageSize` 时返回 `{ items, total, page, pageSize }` |
 | GET | `/subjects/:sub/tenants` | 用户所属租户 |
-| GET / POST / PUT / DELETE | `/permissions` | 权限点 |
-| GET / POST / PUT / DELETE | `/menus` | 菜单 |
-| GET / POST / PUT / DELETE | `/packages` | 套餐 |
+| GET / POST / PUT / DELETE | `/permissions` | 权限点。列表带 `page` 或 `pageSize` 时分页，名称、编码、url 可筛选 |
+| GET / POST / PUT / DELETE | `/menus` | 菜单。树状结构，列表一次返回全部 |
+| GET / POST / PUT / DELETE | `/packages` | 套餐。列表带 `page` 或 `pageSize` 时分页 |
 | GET / PUT | `/packages/:id/menus` | 套餐菜单 |
+| GET | `/tenants` | 已绑定套餐的租户 |
 | GET / PUT | `/tenants/:tenantId/package` | 租户套餐 |
-| GET / POST / PUT / DELETE | `/roles` | 角色，列表要带 `tenantId` |
+| GET / POST / PUT / DELETE | `/roles` | 角色，列表要带 `tenantId`。带 `page` 或 `pageSize` 时分页 |
 | PUT | `/roles/:id/menus` | 角色菜单 |
-| GET / POST / DELETE | `/user-roles` | 用户角色分配 |
+| GET / POST / DELETE | `/userRoles` | 用户角色分配 |
 
 整体仓库说明见根目录 [`PROJECTS.md`](../../PROJECTS.md)。

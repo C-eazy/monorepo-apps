@@ -1,13 +1,12 @@
 import { CheckTree, useFeedback } from "@ai-admin/component-kit";
 import type { FormField } from "@ai-admin/page-schema";
 import { useEffect, useMemo, useState } from "react";
-import { accessApi, type Menu, type Package, type Permission, type RecordStatus } from "../api/access";
+import { accessApi, type Menu, type Package, type PageResult, type Permission, type RecordStatus } from "../api/access";
 import { menuCheckNodes } from "./menu-tree";
 import {
   actionColumn,
   FormDialog,
   formatTime,
-  includesText,
   PageStack,
   PickerDialog,
   SearchPanel,
@@ -25,47 +24,61 @@ const fields: FormField[] = [
   { name: "description", label: "备注", type: "textarea", span: 2 },
 ];
 
+const emptyPackages: PageResult<Package> = { items: [], total: 0, page: 1, pageSize: 10 };
+
 export function PackagePage() {
   const feedback = useFeedback();
+  const [query, setQuery] = useState({ name: "", status: "" });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const data = useLoader(
     async () => {
       const [packages, menus, permissions, bound] = await Promise.all([
-        accessApi.listPackages(),
+        accessApi.pagePackages({ page, pageSize, name: query.name, status: query.status }),
         accessApi.listMenus(),
         accessApi.listPermissions(),
         accessApi.getTenantPackage().catch(() => null),
       ]);
       return { packages, menus, permissions, boundPackageId: bound?.packageId ?? null };
     },
-    { packages: [] as Package[], menus: [] as Menu[], permissions: [] as Permission[], boundPackageId: null as string | null },
+    {
+      packages: emptyPackages,
+      menus: [] as Menu[],
+      permissions: [] as Permission[],
+      boundPackageId: null as string | null,
+    },
   );
-  const [query, setQuery] = useState({ name: "", status: "" });
   const [editing, setEditing] = useState<Package | "new" | null>(null);
   const [picking, setPicking] = useState<{ pack: Package; menuIds: string[] } | null>(null);
 
   useEffect(() => {
     void data.reload();
-  }, []);
+  }, [page, pageSize, query]);
 
   const records = useMemo(
     () =>
-      data.data.packages
-        .filter((item) => includesText(item.name, query.name) && (!query.status || item.status === query.status))
-        .map((item) => ({
-          ...item,
-          status: statusLabel(item.status),
-          tenant: item.id === data.data.boundPackageId ? "当前租户" : "",
-          updatedAt: formatTime(item.updatedAt),
-          actions: item.id === data.data.boundPackageId ? ["编辑", "配置菜单", "删除"] : ["编辑", "配置菜单", "绑定当前租户", "删除"],
-        })),
-    [data.data, query],
+      data.data.packages.items.map((item) => ({
+        ...item,
+        status: statusLabel(item.status),
+        tenant: item.id === data.data.boundPackageId ? "当前租户" : "",
+        updatedAt: formatTime(item.updatedAt),
+        actions: item.id === data.data.boundPackageId ? ["编辑", "配置菜单", "删除"] : ["编辑", "配置菜单", "绑定当前租户", "删除"],
+      })),
+    [data.data],
   );
+
+  const reloadPage = async () => {
+    const result = await data.reload();
+    if (result && result.packages.items.length === 0 && result.packages.total > 0 && page > 1) {
+      setPage(page - 1);
+    }
+  };
 
   const run = async (task: () => Promise<unknown>, done: string) => {
     try {
       await task();
       feedback.success(done);
-      await data.reload();
+      await reloadPage();
     } catch (error) {
       feedback.error(error instanceof Error ? error.message : "操作失败");
     }
@@ -78,11 +91,22 @@ export function PackagePage() {
           { name: "name", label: "套餐名称", type: "input" },
           { name: "status", label: "状态", type: "select", options: statusOptions },
         ]}
-        onSearch={(values) => setQuery({ name: text(values.name), status: text(values.status) })}
+        onSearch={(values) => {
+          setQuery({ name: text(values.name), status: text(values.status) });
+          setPage(1);
+        }}
       />
       <TablePanel
         title="租户套餐"
         loading={data.loading}
+        pagination
+        page={page}
+        pageSize={pageSize}
+        total={data.data.packages.total}
+        onPageChange={(nextPage, nextPageSize) => {
+          setPage(nextPage);
+          setPageSize(nextPageSize);
+        }}
         actions={[{ label: "新增", primary: true, onClick: () => setEditing("new") }]}
         columns={[
           { title: "套餐编号", dataIndex: "code", width: 140 },
@@ -94,9 +118,9 @@ export function PackagePage() {
           actionColumn(300),
         ]}
         records={records}
-        onRefresh={data.reload}
+        onRefresh={reloadPage}
         onAction={(label, record) => {
-          const pack = data.data.packages.find((item) => item.id === record.id);
+          const pack = data.data.packages.items.find((item) => item.id === record.id);
           if (!pack) {
             return;
           }
@@ -136,7 +160,7 @@ export function PackagePage() {
             } else {
               await accessApi.updatePackage(editing.id, input);
             }
-            await data.reload();
+            await reloadPage();
           }}
         />
       ) : null}

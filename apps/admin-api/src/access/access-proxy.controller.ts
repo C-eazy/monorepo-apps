@@ -1,4 +1,5 @@
 import { All, Body, Controller, ForbiddenException, NotFoundException, Req, Res } from "@nestjs/common";
+import { ApiBody, ApiCookieAuth, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { isApiOk } from "../common/api-envelope";
 import { AuthService, type ClientSession } from "../auth/auth.service";
@@ -27,7 +28,7 @@ function requiredCodes(method: string, pathname: string): string[] | null {
   if (pathname === "/subjects" || pathname.startsWith("/subjects/")) {
     return write ? ["access.user.write"] : ["access.user.read"];
   }
-  if (pathname === "/user-roles" || pathname.startsWith("/user-roles/")) {
+  if (pathname === "/userRoles" || pathname.startsWith("/userRoles/")) {
     return write ? ["access.user.write"] : ["access.user.read"];
   }
   return null;
@@ -38,11 +39,20 @@ function requiredCodes(method: string, pathname: string): string[] | null {
  * 路径里的 tenants/current、查询参数和请求体里的 tenantId 都换成会话里的租户。
  * 改角色或收回授权之前，先确认这条数据属于当前租户。
  */
+@ApiTags("权限代理")
+@ApiCookieAuth("ai_admin_client_session")
 @Controller("access")
 export class AccessProxyController {
   constructor(private readonly auth: AuthService) {}
 
   @All("*path")
+  @ApiOperation({
+    summary: "转发到 client-permission-api",
+    description:
+      "admin-web 的权限管理页走这里。先按路径检查权限点，再把 tenants/current、查询参数和请求体里的 tenantId 换成当前会话租户。",
+  })
+  @ApiParam({ name: "path", description: "下游路径，例如 permissions、roles、userRoles" })
+  @ApiBody({ required: false, schema: { type: "object", additionalProperties: true } })
   async forward(
     @CurrentUser() user: ClientSession,
     @Req() req: Request,
@@ -90,9 +100,9 @@ export class AccessProxyController {
       }
       return;
     }
-    const assignment = pathname.match(new RegExp(`^/user-roles/(${uuid})$`));
+    const assignment = pathname.match(new RegExp(`^/userRoles/(${uuid})$`));
     if (assignment) {
-      const listed = await this.auth.callAccessApi<{ id: string }[]>("GET", `/user-roles?tenantId=${tenantId}`);
+      const listed = await this.auth.callAccessApi<{ id: string }[]>("GET", `/userRoles?tenantId=${tenantId}`);
       const ids = isApiOk(listed.body) ? listed.body.data.map((item) => item.id) : [];
       if (!ids.includes(assignment[1])) {
         throw new NotFoundException("角色分配不存在");

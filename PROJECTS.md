@@ -52,7 +52,14 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 | `http://127.0.0.1:3000` | Grafana，查 Loki 里的历史日志。账号 `admin` / `admin` |
 | `http://127.0.0.1:4111` | Mastra，看 Agent 自己的调用链 |
 
-四个 Nest 服务的 `GET /health` 会检查数据库和下游。不健康时返回 `503`。
+四个 Nest 服务的 `GET /health` 会检查数据库和下游。不健康时返回 `503`。接口文档在各自的 `/docs`：
+
+| 服务 | 文档 |
+| --- | --- |
+| page-api | http://127.0.0.1:4300/docs |
+| permission-api | http://127.0.0.1:4400/docs |
+| client-permission-api | http://127.0.0.1:4500/docs |
+| admin-api | http://127.0.0.1:4600/docs |
 
 本地部署和应用开发不要同时占用同一组端口。部署前先停掉 `pnpm dev`。`agent-api` 仍在本机用 `pnpm dev:agent` 启动，观测继续走 Mastra 页面。
 
@@ -62,7 +69,7 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 
 页面设计器，React + Vite，开发端口 `5174`。
 
-用来创建、编辑、预览和发布管理页面，以及维护页面模板。编辑器里可以拖放组件、改属性、给按钮和单元格接线（事件流），也可以从模板填插槽生成新页面。配置页面数据源时，从 `admin-api` 暴露的业务接口里选择。有权限的人可以在这里给设计器用户分配角色。请求经 `/api` 转到 `page-api`。
+用来创建、编辑、预览和发布管理页面，以及维护页面模板。发布时选择管理端目录、菜单名称和可见租户，页面本身不带租户。编辑器里可以拖放组件、改属性、给按钮和单元格接线（事件流），也可以从模板填插槽生成新页面。配置页面数据源时，从 `admin-api` 暴露的业务接口里选择。有权限的人可以在这里给设计器用户分配角色。请求经 `/api` 转到 `page-api`。
 
 ### `admin-web`
 
@@ -74,7 +81,7 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 
 页面服务，NestJS，默认端口 `4300`，数据在 PostgreSQL。
 
-保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里，会话基于 Keycloak。页面和模板的读写会按设计器权限点检查。`/iam` 会先核对当前用户有没有设计器权限，再转发到 `permission-api`。`/apis` 和目录里的业务路径会先核对页面读写权限，再转发到 `admin-api`，供 Studio 选接口和预览。`/runtime/pages` 只返回已发布页面，供管理端渲染。Keycloak 通知退出后，这里的会话立刻失效。
+保存页面和模板的规格、版本、插槽。Studio 的登录、当前用户、退出也走这里，会话基于 Keycloak。页面和模板的读写会按设计器权限点检查。`/iam` 会先核对当前用户有没有设计器权限，再转发到 `permission-api`。`/apis` 和目录里的业务路径会先核对页面读写权限，再转发到 `admin-api`，供 Studio 选接口和预览。`/runtime/pages` 只返回已发布页面，供管理端渲染。Keycloak 通知退出后，这里的会话立刻失效。接口文档在 `/docs`。
 
 ### `agent-api`
 
@@ -86,19 +93,19 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 
 设计器权限服务，NestJS，默认端口 `4400`，数据在 PostgreSQL 的 `iam` schema。
 
-管的是「谁能使用 Studio」：用户、内置角色（查看者、编辑者、发布者、管理员）、页面 / 模板 / 生成 / 授权这几类权限点，以及授权和鉴权。Studio 不直连它，由 `page-api` 代理。
+管的是「谁能使用 Studio」：用户、内置角色（查看者、编辑者、发布者、管理员）、页面 / 模板 / 生成 / 授权这几类权限点，以及授权和鉴权。Studio 不直连它，由 `page-api` 代理。接口文档在 `/docs`。
 
 ### `client-permission-api`
 
 业务后台权限服务，NestJS，默认端口 `4500`，数据在 PostgreSQL 的 `access` schema。
 
-管的是「登录业务后台之后能做什么」：按租户维护用户、角色、权限点、菜单、权限包，以及当前用户的菜单和鉴权。`admin-web` 不直连它，由 `admin-api` 代理，租户和操作人从登录会话里取。
+管的是「登录业务后台之后能做什么」：按租户维护用户、角色、权限点、菜单、权限包，以及当前用户的菜单和鉴权。`admin-web` 不直连它，由 `admin-api` 代理，租户和操作人从登录会话里取。接口文档在 `/docs`。
 
 ### `admin-api`
 
 业务服务 API，NestJS，默认端口 `4600`。数据在 PostgreSQL 的 `ai_admin_biz`。
 
-给 `admin-web` 做登录、回调、当前用户、当前用户菜单和退出。登录后按这个人已分配角色的租户进入；`/access` 先按权限点检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。业务接口按表手写，例如物料的列表、增删改查、汇总和复制走 `/materials`。`/apis` 列出这些业务接口，供 Studio 选择。Keycloak 通知退出后，这里的会话立刻失效。
+给 `admin-web` 做登录、回调、当前用户、当前用户菜单和退出。登录后按这个人已分配角色的租户进入；`/access` 先按权限点检查，再转到 `client-permission-api`，并把租户换成当前会话的租户。业务接口按表手写，例如物料的查询走 `POST /materials/query`，供应中心走 `POST /supplyCenters/query`，增删改默认按 `{ list }` 走对应资源的 `POST`、`PUT`、`DELETE`，物料汇总和复制仍走 `/materials`。`/apis` 列出这些业务接口，供 Studio 选择。Keycloak 通知退出后，这里的会话立刻失效。接口文档在 `/docs`。
 
 ## 共享包 `packages/`
 

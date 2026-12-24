@@ -77,6 +77,18 @@ export type UserRole = {
   createdAt: string;
 };
 
+export type PageResult<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type PageQuery = {
+  page?: number;
+  pageSize?: number;
+};
+
 function send<T>(method: string, path: string, body?: unknown) {
   return request<T>(`${base}${path}`, {
     method,
@@ -84,8 +96,24 @@ function send<T>(method: string, path: string, body?: unknown) {
   });
 }
 
+function withQuery(path: string, query?: Record<string, string | number | undefined>) {
+  if (!query) {
+    return path;
+  }
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== "") {
+      search.set(key, String(value));
+    }
+  }
+  const text = search.toString();
+  return text ? `${path}?${text}` : path;
+}
+
 export const accessApi = {
   listPermissions: () => send<Permission[]>("GET", "/permissions"),
+  pagePermissions: (query: PageQuery & { name?: string; code?: string; url?: string }) =>
+    send<PageResult<Permission>>("GET", withQuery("/permissions", query)),
   createPermission: (input: Pick<Permission, "code" | "name" | "url" | "service" | "description">) =>
     send<Permission>("POST", "/permissions", input),
   updatePermission: (id: string, input: Pick<Permission, "code" | "name" | "url" | "service" | "description">) =>
@@ -98,6 +126,8 @@ export const accessApi = {
   deleteMenu: (id: string) => send<{ id: string }>("DELETE", `/menus/${id}`),
 
   listPackages: () => send<Package[]>("GET", "/packages"),
+  pagePackages: (query: PageQuery & { name?: string; status?: string }) =>
+    send<PageResult<Package>>("GET", withQuery("/packages", query)),
   createPackage: (input: PackageInput) => send<Package>("POST", "/packages", input),
   updatePackage: (id: string, input: PackageInput) => send<Package>("PUT", `/packages/${id}`, input),
   deletePackage: (id: string) => send<{ id: string }>("DELETE", `/packages/${id}`),
@@ -109,6 +139,8 @@ export const accessApi = {
     send<{ tenantId: string; packageId: string }>("PUT", `/tenants/${currentTenant}/package`, { packageId }),
 
   listRoles: () => send<Role[]>("GET", `/roles?tenantId=${currentTenant}`),
+  pageRoles: (query: PageQuery & { name?: string; status?: string }) =>
+    send<PageResult<Role>>("GET", withQuery("/roles", { tenantId: currentTenant, ...query })),
   createRole: (input: RoleInput) => send<Role>("POST", "/roles", { ...input, tenantId: currentTenant }),
   updateRole: (id: string, input: RoleInput) => send<Role>("PUT", `/roles/${id}`, input),
   deleteRole: (id: string) => send<{ id: string }>("DELETE", `/roles/${id}`),
@@ -116,12 +148,14 @@ export const accessApi = {
     send<{ roleId: string; menuIds: string[] }>("PUT", `/roles/${id}/menus`, { menuIds }),
 
   listSubjects: () => send<Subject[]>("GET", "/subjects"),
+  pageSubjects: (query: PageQuery & { sub?: string; displayName?: string }) =>
+    send<PageResult<Subject>>("GET", withQuery("/subjects", query)),
   upsertSubject: (sub: string, input: { displayName: string; email: string | null }) =>
     send<Subject>("PUT", `/subjects/${encodeURIComponent(sub)}`, input),
-  listUserRoles: () => send<UserRole[]>("GET", `/user-roles?tenantId=${currentTenant}`),
+  listUserRoles: () => send<UserRole[]>("GET", `/userRoles?tenantId=${currentTenant}`),
   createUserRole: (sub: string, roleId: string) =>
-    send<UserRole>("POST", "/user-roles", { tenantId: currentTenant, sub, roleId }),
-  deleteUserRole: (id: string) => send<{ id: string }>("DELETE", `/user-roles/${id}`),
+    send<UserRole>("POST", "/userRoles", { tenantId: currentTenant, sub, roleId }),
+  deleteUserRole: (id: string) => send<{ id: string }>("DELETE", `/userRoles/${id}`),
 };
 
 export type MenuInput = {

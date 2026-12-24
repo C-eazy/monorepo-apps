@@ -7,6 +7,10 @@ const meta = {
     title: "商品管理",
     description: "管理商品信息",
   },
+  argTypes: {
+    title: { control: "text", description: "标题文字。" },
+    description: { control: "text", description: "标题下方的说明。为空时不显示。" },
+  },
   render: (props) => <Heading props={props} />,
 } satisfies Meta<{ title: string; description: string }>;
 

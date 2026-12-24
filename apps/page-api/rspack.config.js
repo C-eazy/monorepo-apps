@@ -1,4 +1,5 @@
 const path = require("path");
+const { IgnorePlugin } = require("@rspack/core");
 const nodeExternals = require("webpack-node-externals");
 
 const pageSchemaEntry = path.resolve(__dirname, "../../packages/page-schema/src/index.ts");
@@ -19,6 +20,10 @@ module.exports = function (options) {
       nodeExternals({
         allowlist: [/^@ai-admin\//],
       }),
+    ],
+    plugins: [
+      ...(options.plugins ?? []),
+      new IgnorePlugin({ resourceRegExp: /^@fastify\/static$/ }),
     ],
   };
 };

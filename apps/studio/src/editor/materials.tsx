@@ -15,6 +15,7 @@ export const materialLabel: Record<ComponentType, string> = {
   SearchBar: "搜索",
   Form: "表单",
   Table: "表格",
+  TreeTable: "树表格",
   Gantt: "甘特",
 };
 
@@ -138,6 +139,14 @@ export function MaterialIcon({
         <svg {...props}>
           <rect x="4" y="5" width="16" height="14" rx="1" />
           <path d="M4 10h16M4 15h16M10 5v14" />
+        </svg>
+      );
+    case "TreeTable":
+      return (
+        <svg {...props}>
+          <path d="M6 5v14" />
+          <path d="M6 8h5M6 13h8M6 18h6" />
+          <path d="M14 8h4M17 13h3M15 18h4" />
         </svg>
       );
     case "Gantt":

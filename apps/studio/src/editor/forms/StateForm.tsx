@@ -4,7 +4,7 @@ import { useState } from "react";
 const controlClass =
   "h-7 w-full min-w-0 rounded border border-[#d9d9d9] bg-white px-2 text-xs outline-none focus:border-[#1677ff]";
 
-type Row = { id: string; path: string; text: string };
+type Row = { id: string; name: string; text: string };
 
 export function StateForm({
   value,
@@ -13,7 +13,8 @@ export function StateForm({
   value: PageState | undefined;
   onChange: (value: PageState | undefined) => void;
 }) {
-  const [rows, setRows] = useState<Row[]>(() => flatten(value));
+  const [rows, setRows] = useState<Row[]>(() => rowsFrom(value));
+  const stored = build(rows);
   const commit = (next: Row[]) => {
     setRows(next);
     onChange(build(next));
@@ -21,23 +22,23 @@ export function StateForm({
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11px] leading-4 text-[#8c8c8c]">
-        页面上的共享数据。路径写成 /user/name，会存成嵌套对象。
+        页面上的共享变量。名称就是读取时的键，例如 overview 用 page.state.overview。对象和数组用 JSON 写在初始值里。远程结果用事件里的写入状态存进来。
       </p>
       {rows.map((row) => (
         <div key={row.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_16px] items-center gap-1">
           <input
             className={controlClass}
-            placeholder="/user/name"
-            aria-label="路径"
-            value={row.path}
+            placeholder="overview"
+            aria-label="名称"
+            value={row.name}
             onChange={(event) =>
-              commit(rows.map((item) => (item.id === row.id ? { ...item, path: event.target.value } : item)))
+              commit(rows.map((item) => (item.id === row.id ? { ...item, name: event.target.value } : item)))
             }
           />
           <input
             className={controlClass}
-            placeholder="Alice"
-            aria-label="值"
+            placeholder="{}"
+            aria-label="初始值"
             value={row.text}
             onChange={(event) =>
               commit(rows.map((item) => (item.id === row.id ? { ...item, text: event.target.value } : item)))
@@ -56,45 +57,36 @@ export function StateForm({
       <button
         type="button"
         className="h-7 text-left text-xs text-[#1677ff]"
-        onClick={() => commit([...rows, { id: createId(), path: "", text: "" }])}
+        onClick={() => commit([...rows, { id: createId(), name: "", text: "" }])}
       >
         + 添加
       </button>
+      {stored ? (
+        <p className="break-all font-mono text-[11px] leading-4 text-[#8c8c8c]">{JSON.stringify(stored)}</p>
+      ) : null}
     </div>
   );
 }
 
-function flatten(value: PageState | undefined, prefix = ""): Row[] {
+function rowsFrom(value: PageState | undefined): Row[] {
   if (!value) {
     return [];
   }
-  return Object.entries(value).flatMap(([key, child]) => {
-    const path = `${prefix}/${key}`;
-    if (child && typeof child === "object" && !Array.isArray(child)) {
-      const nested = flatten(child as PageState, path);
-      return nested.length > 0 ? nested : [{ id: createId(), path, text: "{}" }];
-    }
-    return [{ id: createId(), path, text: format(child) }];
-  });
+  return Object.entries(value).map(([name, child]) => ({
+    id: createId(),
+    name,
+    text: format(child),
+  }));
 }
 
 function build(rows: Row[]): PageState | undefined {
   const root: PageState = {};
   for (const row of rows) {
-    const parts = row.path.split("/").filter(Boolean);
-    if (parts.length === 0) {
+    const name = row.name.trim();
+    if (!name) {
       continue;
     }
-    let cursor = root;
-    for (let index = 0; index < parts.length - 1; index += 1) {
-      const key = parts[index]!;
-      const next = cursor[key];
-      if (!next || typeof next !== "object" || Array.isArray(next)) {
-        cursor[key] = {};
-      }
-      cursor = cursor[key] as PageState;
-    }
-    cursor[parts[parts.length - 1]!] = parseText(row.text);
+    root[name] = parseText(row.text);
   }
   return Object.keys(root).length > 0 ? root : undefined;
 }

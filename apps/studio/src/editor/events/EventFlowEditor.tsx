@@ -556,11 +556,11 @@ function NodeInspector({
         {action ? <p className="mt-1 text-[11px] leading-4 text-[#8c8c8c]">{action.description}</p> : null}
         {node.data.kind === "trigger" ? (
           <p className="mt-1 text-[11px] leading-4 text-[#8c8c8c]">
-            和触发同名的出参是这次交互带上的数据。搜索栏查询时，它就是表单，键是字段 name。
+            和触发同名的出参是这次交互带上的数据。搜索栏查询时，它就是搜索条件，键是字段出参。
           </p>
         ) : null}
       </div>
-      <p className="text-[11px] leading-4 text-[#8c8c8c]">入参和出参都可以写函数 (value, input, page) =&gt; ...。page.sources 是页面上每个数据源。</p>
+      <p className="text-[11px] leading-4 text-[#8c8c8c]">入参和出参都可以写函数 (value, input, page) =&gt; ...。page.state 是页面状态，按名称读取。page.sources 是页面上每个数据源，页面和区域带 data，表格带 records。</p>
       {node.data.kind === "action" ? (
         <label className="flex items-center gap-2 text-xs text-[#595959]">
           <input type="checkbox" checked={Boolean(node.data.dry)} onChange={(event) => onPatch({ dry: event.target.checked || undefined })} />

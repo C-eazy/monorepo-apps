@@ -116,8 +116,61 @@ export function updatePage(id: string, schema: Spec) {
   });
 }
 
-export function publishPage(id: string) {
-  return request<PageRecord>(`/pages/${id}/publish`, { method: "POST" });
+export type PublishDirectory = {
+  id: string;
+  parentId: string | null;
+  name: string;
+  sort: number;
+};
+
+export type PublishTenant = {
+  tenantId: string;
+  name: string;
+  packageId: string;
+  packageCode: string;
+  packageName: string;
+  packageStatus: "active" | "disabled";
+  defaultTenant: boolean;
+};
+
+export type PublishOptions = {
+  page: {
+    id: string;
+    key: string;
+    name: string;
+    version: number;
+    publishedVersion: number | null;
+  };
+  directories: PublishDirectory[];
+  tenants: PublishTenant[];
+  binding: {
+    menuId: string;
+    parentId: string | null;
+    menuName: string;
+    route: string;
+    tenantIds: string[];
+  } | null;
+  route: string;
+  defaultParentId: string | null;
+  defaultMenuName: string;
+  defaultTenantIds: string[];
+};
+
+export type PublishPageInput = {
+  parentId: string | null;
+  menuName: string;
+  tenantIds: string[];
+};
+
+export function getPublishOptions(id: string) {
+  return request<PublishOptions>(`/pages/${id}/publishOptions`);
+}
+
+export function publishPage(id: string, input: PublishPageInput) {
+  return request<PageRecord>(`/pages/${id}/publish`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export function listPageVersions(id: string) {

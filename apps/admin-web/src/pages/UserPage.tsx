@@ -1,46 +1,51 @@
+import { AccountPanel } from "@ai-admin/component-kit";
 import { useEffect, useMemo, useState } from "react";
-import { accessApi, type Role, type Subject, type UserRole } from "../api/access";
-import { actionColumn, FormDialog, includesText, PageStack, SearchPanel, TablePanel, text, useLoader } from "./shared";
+import { accessApi, type PageResult, type Role, type Subject, type UserRole } from "../api/access";
+import { request } from "../api/request";
+import { actionColumn, FormDialog, PageStack, SearchPanel, text, useLoader } from "./shared";
 
-type Dialog = { kind: "register" } | { kind: "assign"; subject: Subject } | { kind: "revoke"; subject: Subject };
+type Dialog = { kind: "assign" | "revoke"; subject: Subject };
+
+const emptySubjects: PageResult<Subject> = { items: [], total: 0, page: 1, pageSize: 10 };
 
 export function UserPage() {
+  const [query, setQuery] = useState({ account: "", name: "" });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const data = useLoader(
     async () => {
-      const [subjects, assignments, roles] = await Promise.all([
+      const [subjects, members, assignments, roles] = await Promise.all([
+        accessApi.pageSubjects({ page, pageSize, sub: query.account, displayName: query.name }),
         accessApi.listSubjects(),
         accessApi.listUserRoles(),
         accessApi.listRoles(),
       ]);
-      return { subjects, assignments, roles };
+      return { subjects, members, assignments, roles };
     },
-    { subjects: [] as Subject[], assignments: [] as UserRole[], roles: [] as Role[] },
+    { subjects: emptySubjects, members: [] as Subject[], assignments: [] as UserRole[], roles: [] as Role[] },
   );
-  const [query, setQuery] = useState({ account: "", name: "" });
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
   useEffect(() => {
     void data.reload();
-  }, []);
+  }, [page, pageSize, query]);
 
   const assignedOf = (sub: string) => data.data.assignments.filter((item) => item.sub === sub);
 
   const records = useMemo(
     () =>
-      data.data.subjects
-        .filter((subject) => includesText(subject.sub, query.account) && includesText(subject.displayName, query.name))
-        .map((subject) => {
-          const assigned = data.data.assignments.filter((item) => item.sub === subject.sub);
-          return {
-            id: subject.id,
-            sub: subject.sub,
-            displayName: subject.displayName,
-            email: subject.email ?? "",
-            roles: assigned.map((item) => item.roleName).join("、"),
-            actions: assigned.length > 0 ? ["分配角色", "收回角色"] : ["分配角色"],
-          };
-        }),
-    [data.data, query],
+      data.data.subjects.items.map((subject) => {
+        const assigned = data.data.assignments.filter((item) => item.sub === subject.sub);
+        return {
+          id: subject.id,
+          sub: subject.sub,
+          displayName: subject.displayName,
+          email: subject.email ?? "",
+          roles: assigned.map((item) => item.roleName).join("、"),
+          actions: assigned.length > 0 ? ["分配角色", "收回角色"] : ["分配角色"],
+        };
+      }),
+    [data.data],
   );
 
   return (
@@ -50,12 +55,25 @@ export function UserPage() {
           { name: "account", label: "用户账号", type: "input" },
           { name: "name", label: "用户昵称", type: "input" },
         ]}
-        onSearch={(values) => setQuery({ account: text(values.account), name: text(values.name) })}
+        onSearch={(values) => {
+          setQuery({ account: text(values.account), name: text(values.name) });
+          setPage(1);
+        }}
       />
-      <TablePanel
+      <AccountPanel
+        request={request}
+        base="/api/users"
+        memberSubs={data.data.members.map((subject) => subject.sub)}
         title="用户授权"
         loading={data.loading}
-        actions={[{ label: "登记成员", primary: true, onClick: () => setDialog({ kind: "register" }) }]}
+        pagination
+        page={page}
+        pageSize={pageSize}
+        total={data.data.subjects.total}
+        onPageChange={(nextPage, nextPageSize) => {
+          setPage(nextPage);
+          setPageSize(nextPageSize);
+        }}
         columns={[
           { title: "用户账号", dataIndex: "sub", width: 220 },
           { title: "用户昵称", dataIndex: "displayName", width: 140 },
@@ -66,7 +84,7 @@ export function UserPage() {
         records={records}
         onRefresh={data.reload}
         onAction={(label, record) => {
-          const subject = data.data.subjects.find((item) => item.id === record.id);
+          const subject = data.data.subjects.items.find((item) => item.id === record.id);
           if (!subject) {
             return;
           }
@@ -77,24 +95,6 @@ export function UserPage() {
           }
         }}
       />
-      {dialog?.kind === "register" ? (
-        <FormDialog
-          title="登记成员"
-          fields={[
-            { name: "sub", label: "用户账号", type: "input", required: true, placeholder: "Keycloak 用户标识" },
-            { name: "displayName", label: "用户昵称", type: "input" },
-            { name: "email", label: "邮箱", type: "input", span: 2 },
-          ]}
-          onClose={() => setDialog(null)}
-          onSubmit={async (values) => {
-            await accessApi.upsertSubject(text(values.sub), {
-              displayName: text(values.displayName),
-              email: text(values.email) || null,
-            });
-            await data.reload();
-          }}
-        />
-      ) : null}
       {dialog?.kind === "assign" ? (
         <FormDialog
           title={`分配角色：${dialog.subject.displayName || dialog.subject.sub}`}

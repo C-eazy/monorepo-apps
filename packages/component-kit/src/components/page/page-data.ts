@@ -46,7 +46,44 @@ function readTotal(body: unknown, totalKey?: string) {
   return undefined;
 }
 
-export async function loadPageData(source: PageSource, query: Record<string, unknown> = {}) {
+export type PageDataShape = "list" | "object";
+
+function asRecords(value: unknown) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) =>
+    item && typeof item === "object" && !Array.isArray(item) ? [item as Record<string, unknown>] : [],
+  );
+}
+
+function readObject(body: unknown, dataKey?: string) {
+  const key = dataKey?.trim() || "data";
+  const found = readPath(body, key);
+  if (found !== undefined) {
+    return found;
+  }
+  if (key === "data") {
+    return body;
+  }
+  throw new Error(`结果字段「${key}」不存在`);
+}
+
+function recordsFromObject(data: unknown) {
+  if (Array.isArray(data)) {
+    return asRecords(data);
+  }
+  if (data && typeof data === "object" && Array.isArray((data as { list?: unknown }).list)) {
+    return asRecords((data as { list: unknown }).list);
+  }
+  return [];
+}
+
+export async function loadPageData(
+  source: PageSource,
+  query: Record<string, unknown> = {},
+  shape: PageDataShape = "list",
+) {
   const url = source.url.trim();
   if (!url) {
     throw new Error("请填写接口地址");
@@ -83,13 +120,37 @@ export async function loadPageData(source: PageSource, query: Record<string, unk
   } catch {
     throw new Error("响应不是 JSON");
   }
+  if (shape === "object") {
+    const data = readObject(payload, source.dataKey);
+    return { data, records: recordsFromObject(data), total: undefined };
+  }
   const records = findList(payload, source.listKey).flatMap((item) =>
     item && typeof item === "object" && !Array.isArray(item) ? [item as Record<string, unknown>] : [],
   );
-  return { records, total: readTotal(payload, source.totalKey) };
+  return { records, total: readTotal(payload, source.totalKey), data: undefined };
 }
 
+const ALL_PAGE_SIZE = 100;
+const ALL_PAGE_LIMIT = 50;
+
+async function loadAllRecords(source: PageSource, query: Record<string, unknown>) {
+  const records: Record<string, unknown>[] = [];
+  let total: number | undefined;
+  for (let page = 1; page <= ALL_PAGE_LIMIT; page += 1) {
+    const result = await loadPageData(source, { ...query, page, pageSize: ALL_PAGE_SIZE }, "list");
+    records.push(...result.records);
+    total = result.total ?? records.length;
+    if (result.records.length < ALL_PAGE_SIZE || records.length >= total) {
+      break;
+    }
+  }
+  return { records, total: total ?? records.length, data: undefined };
+}
+
+export type ListMode = "page" | "all";
+
 export type DataWrite = {
+  data?: unknown;
   records?: Record<string, unknown>[];
   total?: number;
   query?: Record<string, unknown>;
@@ -100,8 +161,19 @@ export type PageStateStore = {
   write: (path: string, value: unknown) => void;
 };
 
+function statePathParts(path: string) {
+  const trimmed = path.trim();
+  if (!trimmed) {
+    return [];
+  }
+  if (trimmed.includes("/")) {
+    return trimmed.split("/").filter(Boolean);
+  }
+  return trimmed.split(".").filter(Boolean);
+}
+
 function applyPath(state: Record<string, unknown>, path: string, value: unknown) {
-  const parts = path.split("/").filter(Boolean);
+  const parts = statePathParts(path);
   if (parts.length === 0) {
     return value && typeof value === "object" && !Array.isArray(value) ? { ...(value as Record<string, unknown>) } : state;
   }
@@ -117,10 +189,11 @@ function applyPath(state: Record<string, unknown>, path: string, value: unknown)
   return next;
 }
 
-export function usePageData(source: PageSource | undefined) {
+export function usePageData(source: PageSource | undefined, shape: PageDataShape = "list", listMode: ListMode = "page") {
   const [query, setQuery] = useState<Record<string, unknown>>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [data, setData] = useState<unknown>();
   const [records, setRecords] = useState<Record<string, unknown>[]>([]);
   const [total, setTotal] = useState<number | undefined>();
   const [loading, setLoading] = useState(false);
@@ -128,27 +201,37 @@ export function usePageData(source: PageSource | undefined) {
   const [filled, setFilled] = useState(false);
   const url = source?.url?.trim() ?? "";
   const method = source?.method ?? "";
+  const dataKey = source?.dataKey ?? "";
   const listKey = source?.listKey ?? "";
   const totalKey = source?.totalKey ?? "";
   const queryKey = JSON.stringify(query);
   const requestId = useRef(0);
   const skipRef = useRef<string | null>(null);
   const filledRef = useRef(false);
+  const dataRef = useRef(data);
   const recordsRef = useRef(records);
   const totalRef = useRef(total);
   const queryRef = useRef(query);
   const pageSizeRef = useRef(pageSize);
+  dataRef.current = data;
   recordsRef.current = records;
   totalRef.current = total;
   queryRef.current = query;
   pageSizeRef.current = pageSize;
 
-  const remember = (nextRecords: Record<string, unknown>[], nextTotal: number | undefined, nextQuery: Record<string, unknown>) => {
+  const remember = (
+    nextRecords: Record<string, unknown>[],
+    nextTotal: number | undefined,
+    nextQuery: Record<string, unknown>,
+    nextData?: unknown,
+  ) => {
+    dataRef.current = nextData;
     recordsRef.current = nextRecords;
     totalRef.current = nextTotal;
     queryRef.current = nextQuery;
     filledRef.current = true;
     setFilled(true);
+    setData(nextData);
     setRecords(nextRecords);
     setTotal(nextTotal);
     setQuery(nextQuery);
@@ -157,6 +240,7 @@ export function usePageData(source: PageSource | undefined) {
   useEffect(() => {
     if (!url || !source) {
       if (!filledRef.current) {
+        setData(undefined);
         setRecords([]);
         setTotal(undefined);
         setLoading(false);
@@ -164,7 +248,7 @@ export function usePageData(source: PageSource | undefined) {
       }
       return;
     }
-    const key = JSON.stringify({ query, page, pageSize });
+    const key = JSON.stringify(shape === "object" || listMode === "all" ? { query } : { query, page, pageSize });
     if (skipRef.current === key) {
       skipRef.current = null;
       return;
@@ -173,14 +257,21 @@ export function usePageData(source: PageSource | undefined) {
     let cancelled = false;
     setLoading(true);
     setError("");
-    loadPageData(source, { ...query, page, pageSize })
+    const request = shape === "object"
+      ? loadPageData(source, query, shape)
+      : listMode === "all"
+        ? loadAllRecords(source, query)
+        : loadPageData(source, { ...query, page, pageSize }, shape);
+    request
       .then((result) => {
         if (cancelled || requestId.current !== token) {
           return;
         }
         const nextTotal = result.total ?? result.records.length;
+        dataRef.current = result.data;
         recordsRef.current = result.records;
         totalRef.current = nextTotal;
+        setData(result.data);
         setRecords(result.records);
         setTotal(nextTotal);
         setLoading(false);
@@ -189,6 +280,7 @@ export function usePageData(source: PageSource | undefined) {
         if (cancelled || requestId.current !== token) {
           return;
         }
+        setData(undefined);
         setRecords([]);
         setTotal(0);
         setLoading(false);
@@ -197,11 +289,12 @@ export function usePageData(source: PageSource | undefined) {
     return () => {
       cancelled = true;
     };
-  }, [listKey, method, page, pageSize, queryKey, source, totalKey, url]);
+  }, [dataKey, listKey, listMode, method, page, pageSize, queryKey, shape, source, totalKey, url]);
 
   return {
     active: Boolean(url),
     filled,
+    data,
     records,
     total,
     loading,
@@ -209,6 +302,7 @@ export function usePageData(source: PageSource | undefined) {
     query,
     setError,
     live: () => ({
+      data: dataRef.current,
       records: recordsRef.current,
       total: totalRef.current,
       query: queryRef.current,
@@ -231,16 +325,22 @@ export function usePageData(source: PageSource | undefined) {
       setLoading(true);
       setError("");
       try {
-        const result = await loadPageData(source, { ...next, page: 1, pageSize: size });
+        const result = shape === "object"
+          ? await loadPageData(source, next, shape)
+          : listMode === "all"
+            ? await loadAllRecords(source, next)
+            : await loadPageData(source, { ...next, page: 1, pageSize: size }, shape);
         const nextTotal = result.total ?? result.records.length;
         if (requestId.current !== token) {
-          return { records: result.records, total: nextTotal, query: next };
+          return { data: result.data, records: result.records, total: nextTotal, query: next };
         }
-        skipRef.current = JSON.stringify({ query: next, page: 1, pageSize: size });
+        skipRef.current = JSON.stringify(
+          shape === "object" || listMode === "all" ? { query: next } : { query: next, page: 1, pageSize: size },
+        );
         setPage(1);
         setLoading(false);
-        remember(result.records, nextTotal, next);
-        return { records: result.records, total: nextTotal, query: next };
+        remember(result.records, nextTotal, next, result.data);
+        return { data: result.data, records: result.records, total: nextTotal, query: next };
       } catch (reason) {
         if (requestId.current === token) {
           setLoading(false);
@@ -251,14 +351,19 @@ export function usePageData(source: PageSource | undefined) {
     },
     write: (patch: DataWrite) => {
       const nextQuery = patch.query ?? queryRef.current;
-      const nextRecords = patch.records ?? recordsRef.current;
+      const nextData = patch.data !== undefined ? patch.data : dataRef.current;
+      const nextRecords = patch.records ?? (patch.data !== undefined ? recordsFromObject(patch.data) : recordsRef.current);
       const nextTotal = patch.total ?? (patch.records ? patch.records.length : totalRef.current);
       if (patch.query) {
-        skipRef.current = JSON.stringify({ query: nextQuery, page: 1, pageSize: pageSizeRef.current });
+        skipRef.current = JSON.stringify(
+          shape === "object" || listMode === "all"
+            ? { query: nextQuery }
+            : { query: nextQuery, page: 1, pageSize: pageSizeRef.current },
+        );
         setPage(1);
       }
       setError("");
-      remember(nextRecords, nextTotal, nextQuery);
+      remember(nextRecords, nextTotal, nextQuery, nextData);
     },
   };
 }
@@ -268,6 +373,7 @@ type PageDataValue = ReturnType<typeof usePageData> & { source?: PageSource; sou
 const emptyPageData: PageDataValue = {
   active: false,
   filled: false,
+  data: undefined,
   records: [],
   total: undefined,
   loading: false,
@@ -276,7 +382,7 @@ const emptyPageData: PageDataValue = {
   source: undefined,
   sourceId: "",
   setError: () => undefined,
-  live: () => ({ records: [], total: undefined, query: {} }),
+  live: () => ({ data: undefined, records: [], total: undefined, query: {} }),
   search: () => undefined,
   changePage: () => undefined,
   reload: async () => {
@@ -298,6 +404,7 @@ type RegisteredSource = {
   scopeId: string;
   reload: (query?: Record<string, unknown>) => Promise<{
     id: string;
+    data?: unknown;
     records: Record<string, unknown>[];
     total?: number;
     query: Record<string, unknown>;
@@ -306,6 +413,7 @@ type RegisteredSource = {
   write: (patch: DataWrite) => void;
   snapshot: () => {
     id: string;
+    data?: unknown;
     records: Record<string, unknown>[];
     total?: number;
     query: Record<string, unknown>;
@@ -358,15 +466,17 @@ export function PageDataProvider({
   id = "page",
   source,
   role = "public",
+  listMode = "page",
   children,
 }: {
   id?: string;
   source: PageSource | undefined;
   role?: "public" | "table";
+  listMode?: ListMode;
   children: ReactNode;
 }) {
   const parent = useContext(PageDataContext);
-  const data = usePageData(source);
+  const data = usePageData(source, role === "table" ? "list" : "object", role === "table" ? listMode : "page");
   const registry = useSourceRegistry();
   const dataRef = useRef(data);
   dataRef.current = data;

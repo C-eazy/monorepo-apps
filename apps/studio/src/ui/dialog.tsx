@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+const dialogStack: Array<() => void> = [];
+
 export function Dialog({
   title,
   width = 720,
@@ -15,13 +17,20 @@ export function Dialog({
   footer: ReactNode;
 }) {
   useEffect(() => {
+    dialogStack.push(onClose);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && dialogStack[dialogStack.length - 1] === onClose) {
         onClose();
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      const index = dialogStack.lastIndexOf(onClose);
+      if (index >= 0) {
+        dialogStack.splice(index, 1);
+      }
+      window.removeEventListener("keydown", onKey);
+    };
   }, [onClose]);
 
   return createPortal(

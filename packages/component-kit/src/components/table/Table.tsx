@@ -81,6 +81,8 @@ export function Table({
   props,
   records = [],
   total,
+  page: pageProp,
+  pageSize: pageSizeProp,
   loading = false,
   onPageChange,
   onRefresh,
@@ -95,9 +97,11 @@ export function Table({
   records?: Record<string, unknown>[];
   treeField?: string;
   total?: number;
+  page?: number;
+  pageSize?: number;
   loading?: boolean;
   onPageChange?: (page: number, pageSize: number) => void;
-  onRefresh?: () => void | Promise<void>;
+  onRefresh?: () => void | Promise<unknown>;
   onSortChange?: (field: string, order: "asc" | "desc" | "normal") => void;
   onSelectionChange?: (args: { col: number; row: number; checked: boolean }) => void;
   onColumnResize?: (field: string, width: number) => void;
@@ -110,8 +114,10 @@ export function Table({
     () => ({ state, records, total: total ?? records.length, query: data.query, source: data.source }),
     [data.query, data.source, records, state, total],
   );
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [innerPage, setInnerPage] = useState(pageProp ?? 1);
+  const [innerPageSize, setInnerPageSize] = useState(pageSizeProp ?? 10);
+  const page = pageProp ?? innerPage;
+  const pageSize = pageSizeProp ?? innerPageSize;
   const [summary, setSummary] = useState<Summary>(hiddenSummary);
   const [hiddenFields, setHiddenFields] = useState<string[]>([]);
   const [fullscreen, setFullscreen] = useState(false);
@@ -235,7 +241,10 @@ export function Table({
               if (props.showSummary && records.length > 0 && index === records.length + 1) {
                 return "";
               }
-              return index > 0 ? index : "";
+              if (index <= 0) {
+                return "";
+              }
+              return props.pagination ? (page - 1) * pageSize + index : index;
             },
           }
         : undefined,
@@ -267,7 +276,7 @@ export function Table({
       emptyTip: records.length === 0 ? undefined : { text: "" },
       theme: createCanvasTableTheme(props.hoverColor || "#f5f5f5"),
     };
-  }, [filterPlugin, formatterPage, props, records.length, shownColumns, tableRecords, treeField]);
+  }, [filterPlugin, formatterPage, page, pageSize, props, records.length, shownColumns, tableRecords, treeField]);
 
   const buttonFields = new Set(
     leafColumns(props.columns)
@@ -546,8 +555,12 @@ export function Table({
             showSizeChanger
             pageSizeOptions={[10, 20, 50]}
             onChange={(nextPage, nextPageSize) => {
-              setPage(nextPage);
-              setPageSize(nextPageSize);
+              if (pageProp == null) {
+                setInnerPage(nextPage);
+              }
+              if (pageSizeProp == null) {
+                setInnerPageSize(nextPageSize);
+              }
               onPageChange?.(nextPage, nextPageSize);
             }}
           />

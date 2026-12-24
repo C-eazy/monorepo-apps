@@ -82,9 +82,9 @@ export const menus = access.table(
     sort: integer("sort").notNull().default(0),
     // 是否在导航里显示。不影响已经授给角色的权限点
     visible: boolean("visible").notNull().default(true),
-    // 系统页面的路由，例如角色管理。Studio 发布的页面不填这个
+    // 系统页面的路由，例如角色管理。Studio 发布的页面用页面 key
     route: varchar("route", { length: 255 }),
-    // 已发布页面的 id。与 page-api 不做外键
+    // 已发布页面的 id。与 page-api 不做外键。同一个页面只挂一条菜单
     pageId: uuid("page_id"),
     // 权限标识。按钮必须有，页面可以有，目录没有
     permissionId: uuid("permission_id").references(() => permissions.id, { onDelete: "restrict" }),
@@ -99,6 +99,7 @@ export const menus = access.table(
   },
   (table) => [
     index("menus_parent_sort").on(table.parentId, table.sort),
+    uniqueIndex("menus_page_id_unique").on(table.pageId).where(sql`${table.pageId} is not null`),
     check(
       "menus_shape_check",
       sql`(

@@ -184,16 +184,20 @@ function InspectorBody({
       {selected.type === "Service" ? (
         <PanelSection title="数据源">
           <PageSourceForm
-            hint="这块区域的公共数据。页面出现时请求，供区域内的后续事件使用。表格列表仍在表格上配置。"
+            hint="这块区域的公共数据。页面出现时请求，结果按对象保存。表格列表仍在表格上配置。"
             value={selected.props}
             onChange={writeProps}
           />
         </PanelSection>
       ) : null}
-      {selected.type === "Table" ? (
+      {selected.type === "Table" || selected.type === "TreeTable" ? (
         <PanelSection title="数据源">
           <PageSourceForm
-            hint="这张表的列表接口。同一区域里的查询、重置、翻页和刷新都请求这里。"
+            hint={
+              selected.type === "TreeTable"
+                ? "这张树表的列表接口。同一区域里的查询、重置和刷新都请求这里，并按页取全后组成树。"
+                : "这张表的列表接口。同一区域里的查询、重置、翻页和刷新都请求这里。"
+            }
             usage="list"
             value={selected.props.source}
             onChange={(source) => writeProps({ ...selected.props, source })}

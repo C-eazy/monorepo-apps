@@ -70,7 +70,7 @@ function flowSources(spec: Spec) {
       const url = element.props.url.trim();
       sources.push({ id: element.id, label: url ? `区域 ${url}` : "区域数据源" });
     }
-    if (element.type === "Table") {
+    if (element.type === "Table" || element.type === "TreeTable") {
       const url = element.props.source?.url.trim() ?? "";
       sources.push({ id: element.id, label: url ? `${element.props.title} ${url}` : element.props.title });
     }

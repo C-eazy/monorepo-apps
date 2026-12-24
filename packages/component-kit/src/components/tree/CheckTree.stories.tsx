@@ -21,12 +21,12 @@ const nodes: CheckTreeNode[] = [
   { key: "system", title: "系统配置", children: [{ key: "system-role", title: "角色管理" }] },
 ];
 
-function CheckTreeDemo({ initial }: { initial: string[] }) {
+function CheckTreeDemo({ initial, height, disabled }: { initial: string[]; height?: number; disabled?: boolean }) {
   const [value, setValue] = useState(initial);
   return (
     <div style={{ display: "flex", gap: 24 }}>
       <div style={{ width: 320 }}>
-        <CheckTree nodes={nodes} value={value} onChange={setValue} />
+        <CheckTree nodes={nodes} value={value} onChange={setValue} height={height} disabled={disabled} />
       </div>
       <pre style={{ margin: 0, fontSize: 12 }}>{JSON.stringify(value, null, 2)}</pre>
     </div>
@@ -36,7 +36,12 @@ function CheckTreeDemo({ initial }: { initial: string[] }) {
 const meta = {
   title: "Components/CheckTree",
   component: CheckTreeDemo,
-  args: { initial: ["plan", "plan-demand", "plan-demand-query"] },
+  args: { initial: ["plan", "plan-demand", "plan-demand-query"], height: 360, disabled: false },
+  argTypes: {
+    initial: { control: "object", description: "初始勾选的节点 key。" },
+    height: { control: "number", description: "树的可视高度，单位像素。" },
+    disabled: { control: "boolean", description: "禁用后不能勾选。" },
+  },
 } satisfies Meta<typeof CheckTreeDemo>;
 
 export default meta;

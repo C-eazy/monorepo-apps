@@ -45,5 +45,5 @@ export function getPublishedPage(id: string) {
 }
 
 export function getPublishedPageByKey(key: string) {
-  return request<PublishedPage>(`/runtime/pages/by-key/${encodeURIComponent(key)}`);
+  return request<PublishedPage>(`/runtime/pages/byKey/${encodeURIComponent(key)}`);
 }

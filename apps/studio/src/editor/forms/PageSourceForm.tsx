@@ -1,6 +1,6 @@
 import type { PageSource } from "@ai-admin/page-schema";
 import { useState, type ReactNode } from "react";
-import type { BizApiUsage } from "../../api/biz-apis";
+import type { BizApi, BizApiUsage } from "../../api/biz-apis";
 import { previewApi, type ApiPreviewResult } from "../../api/preview-api";
 import { Dialog, DialogButton } from "../../ui/dialog";
 import { ApiPreview } from "./ApiPreview";
@@ -9,7 +9,7 @@ import { ApiSelect } from "./ApiSelect";
 export function PageSourceForm({
   value,
   onChange,
-  hint = "页面公共数据。页面出现时请求，结果留给后续事件使用。表格列表请在表格上单独配置。",
+  hint = "页面公共数据。页面出现时请求，结果按对象保存，事件里用 page.sources.page.data 读取。表格列表请在表格上单独配置。",
   usage = "source",
 }: {
   value: PageSource | undefined;
@@ -31,13 +31,7 @@ export function PageSourceForm({
           onSelect={(api) =>
             onChange(
               api
-                ? {
-                    ...source,
-                    url: api.url,
-                    method: api.method === "POST" ? "POST" : "GET",
-                    listKey: api.listKey,
-                    totalKey: api.totalKey,
-                  }
+                ? sourceFromApi(source, api, usage)
                 : { ...source, url: "" },
             )
           }
@@ -66,6 +60,24 @@ export function PageSourceForm({
   );
 }
 
+function sourceFromApi(current: PageSource, api: BizApi, usage: BizApiUsage): PageSource {
+  const next: PageSource = {
+    ...current,
+    url: api.url,
+    method: api.method === "POST" ? "POST" : "GET",
+  };
+  if (usage === "list") {
+    next.listKey = api.listKey;
+    next.totalKey = api.totalKey;
+    delete next.dataKey;
+    return next;
+  }
+  next.dataKey = "data";
+  delete next.listKey;
+  delete next.totalKey;
+  return next;
+}
+
 function SourceDialog({
   source,
   usage,
@@ -89,7 +101,7 @@ function SourceDialog({
     setTesting(true);
     setPreview(null);
     setError("");
-    previewApi(draft, { page: 1, pageSize: 10 })
+    previewApi(draft, usage === "list" ? { page: 1, pageSize: 10 } : {})
       .then(setPreview)
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : "请求失败");
@@ -139,12 +151,7 @@ function SourceDialog({
             onSelect={(api) =>
               update(
                 api
-                  ? {
-                      url: api.url,
-                      method: api.method === "POST" ? "POST" : "GET",
-                      listKey: api.listKey,
-                      totalKey: api.totalKey,
-                    }
+                  ? sourceFromApi(draft, api, usage)
                   : { url: "" },
               )
             }
@@ -159,22 +166,35 @@ function SourceDialog({
             />
           </SettingRow>
         ) : null}
-        <SettingRow label="列表字段">
-          <input
-            className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
-            placeholder="如 data.list"
-            value={draft.listKey ?? ""}
-            onChange={(event) => update({ listKey: event.target.value || undefined })}
-          />
-        </SettingRow>
-        <SettingRow label="总数字段">
-          <input
-            className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
-            placeholder="如 data.total"
-            value={draft.totalKey ?? ""}
-            onChange={(event) => update({ totalKey: event.target.value || undefined })}
-          />
-        </SettingRow>
+        {usage === "list" ? (
+          <>
+            <SettingRow label="列表字段">
+              <input
+                className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+                placeholder="如 data.list"
+                value={draft.listKey ?? ""}
+                onChange={(event) => update({ listKey: event.target.value || undefined })}
+              />
+            </SettingRow>
+            <SettingRow label="总数字段">
+              <input
+                className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+                placeholder="如 data.total"
+                value={draft.totalKey ?? ""}
+                onChange={(event) => update({ totalKey: event.target.value || undefined })}
+              />
+            </SettingRow>
+          </>
+        ) : (
+          <SettingRow label="结果字段">
+            <input
+              className="h-8 w-full rounded border border-[#d9d9d9] px-2 text-sm outline-none focus:border-[#1677ff]"
+              placeholder="如 data"
+              value={draft.dataKey ?? ""}
+              onChange={(event) => update({ dataKey: event.target.value || undefined })}
+            />
+          </SettingRow>
+        )}
         <div className="flex flex-col gap-3 pl-[5.5rem]">
           <button
             type="button"

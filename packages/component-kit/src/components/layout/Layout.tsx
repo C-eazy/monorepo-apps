@@ -105,6 +105,8 @@ export function Grid({
   props: GridProps;
   children?: ReactNode;
 }) {
+  const items = Children.toArray(children);
+  const stretchSingle = items.length === 1 && props.columns > 1;
   return (
     <div
       style={{
@@ -114,8 +116,16 @@ export function Grid({
         width: "100%",
       }}
     >
-      {Children.map(children, (child) => (
-        <div style={{ minWidth: 0 }}>{child}</div>
+      {items.map((child, index) => (
+        <div
+          key={index}
+          style={{
+            minWidth: 0,
+            gridColumn: stretchSingle ? "1 / -1" : undefined,
+          }}
+        >
+          {child}
+        </div>
       ))}
     </div>
   );

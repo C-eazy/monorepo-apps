@@ -1,6 +1,7 @@
 import type { Session } from "@ai-admin/auth-kit";
 import { All, Body, Controller, Get, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { ApiBody, ApiCookieAuth, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { AuthService } from "../auth/auth.service";
 import { CurrentUser, Public } from "../auth/public.decorator";
@@ -8,8 +9,9 @@ import { apiEnvelope, isApiOk, type ApiEnvelope } from "../common/api-envelope";
 
 type CatalogItem = { path: string };
 
-const localPrefixes = new Set(["auth", "users", "pages", "iam", "health", "apis", "runtime"]);
+const localPrefixes = new Set(["auth", "users", "pages", "iam", "health", "apis", "runtime", "docs", "docs-json", "docs-yaml"]);
 
+@ApiTags("业务接口代理")
 @Controller()
 export class BizProxyController {
   private readonly adminApi: string;
@@ -24,6 +26,8 @@ export class BizProxyController {
   }
 
   @Get("apis")
+  @ApiCookieAuth("ai_admin_studio_session")
+  @ApiOperation({ summary: "业务接口目录", description: "需要 page.read。从 admin-api 读取可供 Studio 选择的业务接口。" })
   async list(@CurrentUser() user: Session) {
     await this.auth.assert(user.sub, "page.read", "没有查看页面的权限");
     return this.readCatalog();
@@ -32,6 +36,13 @@ export class BizProxyController {
   /** 目录里的业务路径转到 admin-api。没有对应路由的请求仍返回 404。 */
   @Public()
   @All("{*path}")
+  @ApiCookieAuth("ai_admin_studio_session")
+  @ApiOperation({
+    summary: "转发业务接口到 admin-api",
+    description: "目录里的业务路径转到 admin-api。GET 和 POST /query 需要 page.read，其他写操作需要 page.write。没有对应路由的请求返回 404。",
+  })
+  @ApiParam({ name: "path", description: "业务路径，例如 materials 或 materials/1" })
+  @ApiBody({ required: false, schema: { type: "object", additionalProperties: true } })
   async forward(@Req() req: Request, @Res() res: Response, @Body() body: unknown) {
     const first = req.path.split("/").filter(Boolean)[0];
     if (!first || localPrefixes.has(first)) {
@@ -49,12 +60,12 @@ export class BizProxyController {
       res.status(401).json(apiEnvelope(req, res, 401, "未登录", null));
       return;
     }
-    const write = req.method !== "GET" && req.method !== "HEAD";
+    const write = req.method !== "GET" && req.method !== "HEAD" && !/\/query\/?$/.test(req.path);
     if (!(await this.auth.can(session.sub, write ? "page.write" : "page.read"))) {
       res.status(403).json(apiEnvelope(req, res, 403, write ? "没有维护页面的权限" : "没有查看页面的权限", null));
       return;
     }
-    const payload = req.method === "GET" || req.method === "HEAD" || req.method === "DELETE" ? undefined : body;
+    const payload = req.method === "GET" || req.method === "HEAD" ? undefined : body;
     const response = await fetch(`${this.adminApi}${req.originalUrl}`, {
       method: req.method,
       headers: {

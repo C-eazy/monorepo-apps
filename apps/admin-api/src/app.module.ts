@@ -8,6 +8,7 @@ import { DatabaseBootstrap } from "./database/database.bootstrap";
 import { DatabaseModule } from "./database/database.module";
 import { MenusModule } from "./menus/menus.module";
 import { MaterialsModule } from "./modules/materials/materials.module";
+import { SupplyCentersModule } from "./modules/supply-centers/supply-centers.module";
 import { UsersModule } from "./users/users.module";
 
 @Module({
@@ -22,6 +23,7 @@ import { UsersModule } from "./users/users.module";
     MenusModule,
     AccessModule,
     MaterialsModule,
+    SupplyCentersModule,
     ApisModule,
   ],
   controllers: [AppController],

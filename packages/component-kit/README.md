@@ -36,7 +36,11 @@ pnpm dev:storybook
 
 表单的值不会自己提交。事件里用「填充表单」写入行数据，用「校验表单」取出填好的数据，再接到「请求」。
 
-选择类字段的远程选项走 `optionsSource`，由 `loadRemoteOptions` 请求。
+选择类字段的远程选项走 `optionsSource`：`url`、`method`、`listKey`、`valueKey`、`labelKey`、`descriptionKey`、`searchKeys`、`params`。`params` 会随请求发出，可写 `useFieldList`、筛选条件和 `pageSize`。`searchKeys` 声明可搜索的请求参数。`Select` 搜索时把关键字写到与 `labelKey` 相同的参数，一次取出当前返回的列表，未写 `pageSize` 时按 100 条请求。`ResizeSelect` 会带上 `page`、`pageSize` 按页请求，每页 10 条，面板列表滚到底再加载下一页；名称搜索、描述搜索分别写到与 `labelKey`、`descriptionKey` 相同的参数。未填 `searchKeys` 时用 `labelKey`、`descriptionKey`。物料列表可配成 `["material","materialDesc"]`，接口按文本模糊匹配。
+
+搜索栏和表单里的选择、双列用 `outputKey` 作为提交参数名。单选默认字段名，多选默认字段名加 `List`，例如字段名 `material` 多选时提交 `materialList`。表单回填仍按字段名取值。表格列继续用 `dataIndex` 读写行数据。
+
+页面数据源和区域数据源按对象保存，`dataKey` 默认 `data`，请求不带分页。表格数据源按列表保存，带查询条件和分页。事件函数里 `page.data` 是当前数据源的对象结果，`page.sources` 能读到每个数据源的 `data` 或 `records`。页面状态按名称读取，例如 `page.state.overview`。写入状态填名称 `overview`，写对象字段用 `overview.total`。
 
 ## 管理端物料
 

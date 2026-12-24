@@ -1,4 +1,4 @@
-import type { SearchBarProps, SearchField } from "@ai-admin/page-schema";
+import { fieldOutputKey, type SearchBarProps, type SearchField } from "@ai-admin/page-schema";
 import { Form, Typography } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useRef, useState } from "react";
@@ -133,7 +133,7 @@ export function SearchBar({
   const publish = (values: Record<string, unknown>) => {
     const next: Record<string, unknown> = {};
     for (const field of props.fields) {
-      next[field.name] = serializeValue(field, values[field.name]);
+      next[fieldOutputKey(field)] = serializeValue(field, values[field.name]);
     }
     return next;
   };
@@ -207,13 +207,24 @@ export function SearchBar({
         <div style={{ height: 12 }} />
       )}
       {inline ? (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 16px", alignItems: "center" }}>
-          {props.fields.map((field) => (
-            <div key={field.name} style={{ width: 84 + controlWidth(field) }}>
-              <SearchFieldControl field={field} width={controlWidth(field)} />
-            </div>
-          ))}
-          <div style={{ marginLeft: "auto" }}>
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 16, width: "100%" }}>
+          <div
+            style={{
+              display: "flex",
+              flex: "1 1 auto",
+              flexWrap: "wrap",
+              gap: "12px 16px",
+              alignItems: "center",
+              minWidth: 0,
+            }}
+          >
+            {props.fields.map((field) => (
+              <div key={field.name} style={{ flex: "0 0 auto", width: 84 + controlWidth(field), maxWidth: "100%" }}>
+                <SearchFieldControl field={field} width={controlWidth(field)} />
+              </div>
+            ))}
+          </div>
+          <div style={{ flex: "0 0 auto", marginLeft: "auto" }}>
             <SearchActions pending={pending} onReset={reset} onSearch={search} />
           </div>
         </div>

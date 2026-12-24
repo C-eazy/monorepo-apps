@@ -1,4 +1,5 @@
 import {
+  AccountPanel,
   actionColumn,
   FormDialog,
   PickerDialog,
@@ -7,7 +8,6 @@ import {
   Tabs,
   useFeedback,
 } from "@ai-admin/component-kit";
-import type { FormField } from "@ai-admin/page-schema";
 import { useEffect, useMemo, useState } from "react";
 import {
   iamApi,
@@ -17,7 +17,7 @@ import {
   type Role,
   type Subject,
 } from "../../api/iam";
-import { formatPageTime, listPages, type PageSummary } from "../../api/pages";
+import { formatPageTime, listPages, request, type PageSummary } from "../../api/pages";
 import { listTemplates, type TemplateSummary } from "../../api/templates";
 import { ManagementHeader } from "../ManagementHeader";
 
@@ -48,12 +48,6 @@ const resourceTypeLabels: Record<string, string> = {
   iam: "授权",
 };
 
-const memberFields = (editing: boolean): FormField[] => [
-  { name: "sub", label: "账号标识", type: "input", required: true, disabled: editing, placeholder: "SSO 中的 sub" },
-  { name: "displayName", label: "姓名", type: "input" },
-  { name: "email", label: "邮箱", type: "input", span: 2 },
-];
-
 function text(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -78,7 +72,7 @@ export function AccessPage() {
   const feedback = useFeedback();
   const [data, setData] = useState<AccessData>(emptyData);
   const [loading, setLoading] = useState(false);
-  const [editingMember, setEditingMember] = useState<Subject | "new" | null>(null);
+  const [editingMember, setEditingMember] = useState<Subject | null>(null);
   const [grantingSub, setGrantingSub] = useState<string | null>(null);
 
   const reload = async () => {
@@ -176,16 +170,18 @@ export function AccessPage() {
   );
 
   const members = (
-    <TablePanel
+    <AccountPanel
+      request={request}
+      base="/users"
+      memberSubs={data.subjects.map((subject) => subject.sub)}
       title="编辑器成员"
       loading={loading}
-      actions={[{ label: "登记成员", primary: true, onClick: () => setEditingMember("new") }]}
       columns={[
         { title: "账号标识", dataIndex: "sub", width: 180 },
         { title: "姓名", dataIndex: "displayName", width: 120 },
         { title: "邮箱", dataIndex: "email", width: 200 },
         { title: "已授角色", dataIndex: "roles", width: 320 },
-        { title: "状态", dataIndex: "status", widget: "tag", width: 80 },
+        { title: "本地状态", dataIndex: "status", widget: "tag", width: 100 },
         { title: "登记时间", dataIndex: "createdAt", width: 170 },
         actionColumn(180),
       ]}
@@ -280,14 +276,16 @@ export function AccessPage() {
       </main>
       {editingMember ? (
         <FormDialog
-          title={editingMember === "new" ? "登记成员" : "编辑成员"}
-          fields={memberFields(editingMember !== "new")}
-          initial={editingMember === "new" ? {} : { ...editingMember, email: editingMember.email ?? "" }}
+          title="编辑本地成员"
+          fields={[
+            { name: "displayName", label: "姓名", type: "input" },
+            { name: "email", label: "邮箱", type: "input" },
+          ]}
+          initial={{ displayName: editingMember.displayName, email: editingMember.email ?? "" }}
           onClose={() => setEditingMember(null)}
           onSubmit={async (values) => {
-            const sub = editingMember === "new" ? text(values.sub) : editingMember.sub;
             const email = text(values.email);
-            await iamApi.upsertSubject(sub, { displayName: text(values.displayName), email: email || null });
+            await iamApi.upsertSubject(editingMember.sub, { displayName: text(values.displayName), email: email || null });
             await reload();
           }}
         />
