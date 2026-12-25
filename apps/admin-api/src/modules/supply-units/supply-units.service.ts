@@ -3,10 +3,11 @@ import { and, asc, count, eq, inArray, notInArray } from "drizzle-orm";
 import type { ClientSession } from "../../auth/auth.service";
 import { assertDistinctIds } from "../../common/batch-write";
 import { assertExportLimit, buildExportFile, readExportRequest } from "../../common/export-file";
+import { errorText, importInput, zodMessages, type ImportIssue, type ImportOutcome, type ImportSheet } from "../../common/import-file";
 import { buildListWhere, listFieldColumns, readPage, readUseFieldList, type ListFields } from "../../common/list-query";
 import { DatabaseService } from "../../database/database.service";
 import { mdMaterial, mdSupplyCenter, mdSupplyUnit } from "../../database/schema";
-import { SUPPLY_UNIT_TYPES, type SupplyUnitPatch, type SupplyUnitWrite } from "./supply-units.schemas";
+import { SUPPLY_UNIT_TYPES, SupplyUnitWriteSchema, type SupplyUnitPatch, type SupplyUnitWrite } from "./supply-units.schemas";
 
 export const supplyUnitListFields = {
   supplyUnitCode: { type: "text", label: "计划工厂", column: mdSupplyUnit.supplyUnitCode },
@@ -318,6 +319,86 @@ export class SupplyUnitsService {
       deleted.sort((left, right) => (order.get(String(left.id)) ?? 0) - (order.get(String(right.id)) ?? 0));
       return { list: deleted, total: deleted.length };
     });
+  }
+
+  /** 整批导入：先逐行校验并收集全部错误，有错一行都不写；全部通过后在同一事务里按编号新增或更新。 */
+  async importRows(sheet: ImportSheet, user: ClientSession): Promise<ImportOutcome> {
+    const existing = await this.activeRows(this.database.db, user.tenantId);
+    const byCode = new Map(existing.map((row) => [row.supplyUnitCode, row]));
+    const issues: ImportIssue[] = [];
+    const seen = new Map<string, number>();
+    const creates: Array<{ rowNumber: number; record: ReturnType<SupplyUnitsService["normalize"]> }> = [];
+    const updates: Array<{ rowNumber: number; id: number; record: ReturnType<SupplyUnitsService["normalize"]> }> = [];
+    for (const row of sheet.rows) {
+      const code = (row.values.supplyUnitCode ?? "").trim();
+      const current = code ? byCode.get(code) : undefined;
+      const parsed = SupplyUnitWriteSchema.safeParse(importInput(supplyUnitListFields, row, current, ["supplyUnitCode"]));
+      if (!parsed.success) {
+        issues.push({ rowNumber: row.rowNumber, message: zodMessages(parsed.error.issues) });
+        continue;
+      }
+      let record: ReturnType<SupplyUnitsService["normalize"]>;
+      try {
+        record = this.normalize(parsed.data);
+      } catch (error) {
+        issues.push({ rowNumber: row.rowNumber, message: errorText(error, "数据不合法") });
+        continue;
+      }
+      const first = seen.get(record.supplyUnitCode);
+      if (first) {
+        issues.push({ rowNumber: row.rowNumber, message: `计划工厂编号和第 ${first} 行重复` });
+        continue;
+      }
+      seen.set(record.supplyUnitCode, row.rowNumber);
+      if (current) {
+        updates.push({ rowNumber: row.rowNumber, id: current.id, record });
+      } else {
+        creates.push({ rowNumber: row.rowNumber, record });
+      }
+    }
+    const live = new Map(byCode);
+    for (const item of [...updates, ...creates]) {
+      live.set(item.record.supplyUnitCode, { ...(live.get(item.record.supplyUnitCode) ?? {}), ...item.record } as UnitRow);
+    }
+    const pending = new Set(live.keys());
+    for (const item of [...updates, ...creates]) {
+      try {
+        await this.assertRefs(this.database.db, item.record as UnitRecord, user.tenantId, live, pending, "id" in item ? String(item.id) : undefined);
+      } catch (error) {
+        issues.push({ rowNumber: item.rowNumber, message: errorText(error, "关联数据不合法") });
+      }
+    }
+    const masters = [...live.values()].filter((row) => row.masterDataFlag);
+    if (masters.length > 1) {
+      const masterCodes = new Set(masters.map((row) => row.supplyUnitCode));
+      for (const item of [...updates, ...creates]) {
+        if (item.record.masterDataFlag && masterCodes.has(item.record.supplyUnitCode)) {
+          issues.push({ rowNumber: item.rowNumber, message: "同一租户只能有一个主数据单元" });
+        }
+      }
+    }
+    if (issues.length > 0) {
+      return { ok: false, issues };
+    }
+    await this.database.db.transaction(async (tx) => {
+      for (const item of updates) {
+        await tx
+          .update(mdSupplyUnit)
+          .set({ ...item.record, lastUpdatedBy: user.sub, lastUpdateDate: new Date() })
+          .where(and(eq(mdSupplyUnit.id, item.id), eq(mdSupplyUnit.tenantId, user.tenantId)));
+      }
+      for (let start = 0; start < creates.length; start += 500) {
+        await tx.insert(mdSupplyUnit).values(
+          creates.slice(start, start + 500).map((item) => ({
+            ...item.record,
+            tenantId: user.tenantId,
+            createdBy: user.sub,
+            lastUpdatedBy: user.sub,
+          })),
+        );
+      }
+    });
+    return { ok: true, created: creates.length, updated: updates.length };
   }
 
   private normalize(input: {

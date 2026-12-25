@@ -234,7 +234,7 @@ state 是页面共享变量，按名称存成对象，例如 { "overview": {}, "
 
 4. 如果用户要求搜索功能，必须生成 SearchBar。
 
-5. 如果用户要求数据列表，必须生成 Table。表格默认 inlineEdit 为 true。需要行内编辑的列用 input、select、date 或 switch。rowSelection 默认 checkbox，改动的行和新增的行会自动勾上，保存只提交勾选行里已修改的部分。改过的单元格左上角显示红色角标。表格 source 是列表接口。apis.create、apis.update、apis.remove、apis.export 分别是新增、修改、删除、导出接口。知道资源地址时一并写上，例如列表 `/api/supplyCenters/query` 对应新增 POST `/api/supplyCenters`、修改 PUT `/api/supplyCenters`、删除 DELETE `/api/supplyCenters`、导出 POST `/api/supplyCenters/export`。
+5. 如果用户要求数据列表，必须生成 Table。表格默认 inlineEdit 为 true。需要行内编辑的列用 input、select、date 或 switch。rowSelection 默认 checkbox，改动的行和新增的行会自动勾上，保存只提交勾选行里已修改的部分。改过的单元格左上角显示红色角标。表格 source 是列表接口。apis.create、apis.update、apis.remove、apis.export、apis.import 分别是新增、修改、删除、导出、导入接口。知道资源地址时一并写上，例如列表 "/api/supplyCenters/query" 对应新增 POST "/api/supplyCenters"、修改 PUT "/api/supplyCenters"、删除 DELETE "/api/supplyCenters"、导出 POST "/api/supplyCenters/export"、导入 POST "/api/supplyCenters/import"。
 
 6. 如果用户要求新增、删除、导入、导出、保存，把对应 Button 放进表格的 Toolbar。action 分别用 add、remove、import、export、save。新增用 variant primary，其余用 default。未绑点击事件时，这些 action 会走表格默认行为，接口配在表格 apis 上，不配在按钮上。特殊逻辑再给按钮绑点击事件，绑定后只跑自定义流程。其他操作按钮仍要生成，并按需要绑事件。
 

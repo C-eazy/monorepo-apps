@@ -8,6 +8,7 @@ import { DatabaseBootstrap } from "./database/database.bootstrap";
 import { DatabaseModule } from "./database/database.module";
 import { MenusModule } from "./menus/menus.module";
 import { ExportJobsModule } from "./modules/export-jobs/export-jobs.module";
+import { ImportJobsModule } from "./modules/import-jobs/import-jobs.module";
 import { MaterialsModule } from "./modules/materials/materials.module";
 import { SupplyCentersModule } from "./modules/supply-centers/supply-centers.module";
 import { SupplyUnitsModule } from "./modules/supply-units/supply-units.module";
@@ -28,6 +29,7 @@ import { UsersModule } from "./users/users.module";
     SupplyCentersModule,
     SupplyUnitsModule,
     ExportJobsModule,
+    ImportJobsModule,
     ApisModule,
   ],
   controllers: [AppController],

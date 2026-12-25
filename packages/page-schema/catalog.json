@@ -1,6 +1,6 @@
 {
   "catalogId": "ai-admin.components",
-  "version": "2.53.0",
+  "version": "2.54.0",
   "jsonSchema": "https://json-schema.org/draft/2020-12/schema",
   "components": [
     {
@@ -747,7 +747,7 @@
     {
       "type": "Table",
       "grain": "block",
-      "description": "画布表格。source 是这张表自己的列表接口，查询、翻页和刷新都请求它，不使用页面公共数据源。apis.create、apis.update、apis.remove、apis.export 分别是新增、修改、删除、导出接口。列组件与搜索栏相同：输入、选择、双列选择、日期，也可以是文本、链接、标签、按钮、开关。widget 为 group 且带 children 时形成复合表头。选择和双列可用列上的 optionsSource 调远程选项。列可打开表头筛选。formatter 格式化单元格：date、datetime、number、percent，或函数 (value, row, page) => ...。page.state 是页面状态，按名称读取，page.data 是当前数据源的对象结果，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是这张表的数据源。page.sources 里页面和区域数据源带 data，表格数据源带 records。mergeFields 只列出允许合并的列，不会因为单元格显示值相同就合并。merge 是合并键，可以是字符串数组，表示行上的锚点字段，相邻行这些字段的值都相同且不为空才合并；也可以是函数 (row, field) => [...]，必须返回数组，相邻行返回的数组相同才合并。inlineEdit 默认打开，输入、选择、日期列可直接改单元格，editable 再按行收窄。关掉 inlineEdit 后单元格只读，「新增行」会打开弹窗填写。required 和 editable 可以是开关、条件，或函数 (row, page) => boolean。条件按当前行计算，路径可以是行字段、$isNew，或 page.state 下的页面状态。rowKey 是行主键，默认 id；主键为空或 $isNew 为 true 时视为新增行。单元格改完会触发 change，联动写在事件里，用「写入当前行」回写其他列。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分；没勾选或勾选行没改动时提示，不发请求。rowSelection 为 none 时保存全部已修改的行。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。请求体是 { list }。删除配了 apis.remove 时提交已落库行的 id，没配时只删本地行。导出全部数据时优先用 apis.export，没配时按列表地址拼 /export。保存前用「校验表格」检查必填。工具栏放在表格里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。",
+      "description": "画布表格。source 是这张表自己的列表接口，查询、翻页和刷新都请求它，不使用页面公共数据源。apis.create、apis.update、apis.remove、apis.export、apis.import 分别是新增、修改、删除、导出、导入接口。导入接口用 multipart/form-data 上传 Excel，异步处理，整批校验通过后按编号新增或更新；没配时列表地址以 /query 结尾就按它拼 /import，否则仍读本地 CSV 插入表格。列组件与搜索栏相同：输入、选择、双列选择、日期，也可以是文本、链接、标签、按钮、开关。widget 为 group 且带 children 时形成复合表头。选择和双列可用列上的 optionsSource 调远程选项。列可打开表头筛选。formatter 格式化单元格：date、datetime、number、percent，或函数 (value, row, page) => ...。page.state 是页面状态，按名称读取，page.data 是当前数据源的对象结果，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是这张表的数据源。page.sources 里页面和区域数据源带 data，表格数据源带 records。mergeFields 只列出允许合并的列，不会因为单元格显示值相同就合并。merge 是合并键，可以是字符串数组，表示行上的锚点字段，相邻行这些字段的值都相同且不为空才合并；也可以是函数 (row, field) => [...]，必须返回数组，相邻行返回的数组相同才合并。inlineEdit 默认打开，输入、选择、日期列可直接改单元格，editable 再按行收窄。关掉 inlineEdit 后单元格只读，「新增行」会打开弹窗填写。required 和 editable 可以是开关、条件，或函数 (row, page) => boolean。条件按当前行计算，路径可以是行字段、$isNew，或 page.state 下的页面状态。rowKey 是行主键，默认 id；主键为空或 $isNew 为 true 时视为新增行。单元格改完会触发 change，联动写在事件里，用「写入当前行」回写其他列。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分；没勾选或勾选行没改动时提示，不发请求。rowSelection 为 none 时保存全部已修改的行。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。请求体是 { list }。删除配了 apis.remove 时提交已落库行的 id，没配时只删本地行。导出全部数据时优先用 apis.export，没配时按列表地址拼 /export。保存前用「校验表格」检查必填。工具栏放在表格里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。",
       "props": [
         "title",
         "description",
@@ -936,6 +936,28 @@
                 "additionalProperties": false
               },
               "export": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "GET",
+                      "POST",
+                      "PUT",
+                      "PATCH",
+                      "DELETE"
+                    ]
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              "import": {
                 "type": "object",
                 "properties": {
                   "url": {
@@ -1250,7 +1272,7 @@
     {
       "type": "TreeTable",
       "grain": "block",
-      "description": "树表格。source 是列表接口。apis.create、apis.update、apis.remove、apis.export 分别是新增、修改、删除、导出接口。treeField 是显示展开箭头的列。接口返回平铺记录时，用 nodeKey 作为节点字段，parentField 作为上级字段，组件会把下级收进 childrenKey，默认 children。接口已经返回 children 时，parentField 留空。树表会按页把列表取全，默认不分页。列配置与表格相同，inlineEdit 默认打开。关掉后单元格只读，「新增行」打开弹窗填写。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。删除配了 apis.remove 时提交已落库行及其下级的 id。工具栏放在树表里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。新增时数据里带上级字段，新行会挂到对应节点下。",
+      "description": "树表格。source 是列表接口。apis.create、apis.update、apis.remove、apis.export、apis.import 分别是新增、修改、删除、导出、导入接口。导入接口用 multipart/form-data 上传 Excel，异步处理，整批校验通过后按编号新增或更新；没配时列表地址以 /query 结尾就按它拼 /import，否则仍读本地 CSV 插入表格。treeField 是显示展开箭头的列。接口返回平铺记录时，用 nodeKey 作为节点字段，parentField 作为上级字段，组件会把下级收进 childrenKey，默认 children。接口已经返回 children 时，parentField 留空。树表会按页把列表取全，默认不分页。列配置与表格相同，inlineEdit 默认打开。关掉后单元格只读，「新增行」打开弹窗填写。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。删除配了 apis.remove 时提交已落库行及其下级的 id。工具栏放在树表里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。新增时数据里带上级字段，新行会挂到对应节点下。",
       "props": [
         "title",
         "description",
@@ -1443,6 +1465,28 @@
                 "additionalProperties": false
               },
               "export": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "GET",
+                      "POST",
+                      "PUT",
+                      "PATCH",
+                      "DELETE"
+                    ]
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              "import": {
                 "type": "object",
                 "properties": {
                   "url": {
@@ -2447,7 +2491,7 @@
     {
       "name": "importTable",
       "label": "导入表格",
-      "description": "选择 CSV 文件，按表头匹配列标题或字段名后插入表格",
+      "description": "选择 Excel 或 CSV 文件。表格配了导入接口时上传文件并等导入完成，然后刷新表格；没配时按表头匹配列标题或字段名后插入表格",
       "fields": [
         {
           "name": "table",
@@ -3651,6 +3695,28 @@
                             "url"
                           ],
                           "additionalProperties": false
+                        },
+                        "import": {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "string"
+                            },
+                            "method": {
+                              "type": "string",
+                              "enum": [
+                                "GET",
+                                "POST",
+                                "PUT",
+                                "PATCH",
+                                "DELETE"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "url"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "additionalProperties": false
@@ -3863,6 +3929,28 @@
                           "additionalProperties": false
                         },
                         "export": {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "string"
+                            },
+                            "method": {
+                              "type": "string",
+                              "enum": [
+                                "GET",
+                                "POST",
+                                "PUT",
+                                "PATCH",
+                                "DELETE"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "import": {
                           "type": "object",
                           "properties": {
                             "url": {

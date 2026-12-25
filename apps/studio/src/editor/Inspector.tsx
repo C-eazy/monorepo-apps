@@ -299,12 +299,13 @@ function TableApisForm({
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11px] leading-4 text-[#8c8c8c]">
-        保存用新增、修改接口，删除和导出用对应接口。选列表接口时会带出同一资源的默认值，之后仍可改。没配时，保存和导出仍按列表地址推导。
+        保存用新增、修改接口，删除、导出和导入用对应接口。选列表接口时会带出同一资源的默认值，之后仍可改。没配时，保存、导出和导入仍按列表地址推导。
       </p>
       <WriteSourceForm label="新增" usage="write" value={apis.create} onChange={(source) => patch("create", source)} />
       <WriteSourceForm label="修改" usage="write" value={apis.update} onChange={(source) => patch("update", source)} />
       <WriteSourceForm label="删除" usage="write" value={apis.remove} onChange={(source) => patch("remove", source)} />
       <WriteSourceForm label="导出" usage="export" value={apis.export} onChange={(source) => patch("export", source)} />
+      <WriteSourceForm label="导入" usage="import" value={apis.import} onChange={(source) => patch("import", source)} />
     </div>
   );
 }
@@ -412,7 +413,13 @@ function ButtonApiPanel({
   if (action === "import") {
     return (
       <PanelSection title="接口">
-        <p className="text-[11px] leading-4 text-[#8c8c8c]">导入仍读取本地 CSV，插入当前列表后再保存。</p>
+        <WriteSourceForm
+          label="导入"
+          hint="上传 Excel 后异步导入。没配时，列表地址以 /query 结尾就按它拼 /import，否则读本地 CSV 插入表格。"
+          usage="import"
+          value={apis.import}
+          onChange={(source) => patch("import", source)}
+        />
       </PanelSection>
     );
   }

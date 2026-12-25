@@ -16,8 +16,6 @@ export type ExportRequest = {
   columns: ExportColumn[];
   fileType: ExportFileType;
   filename: string;
-  formula: boolean;
-  merge: boolean;
   mergeFields: string[];
 };
 
@@ -70,8 +68,6 @@ export function readExportRequest(fields: ListFields, body: unknown): { input: R
       columns: readColumns(fields, input),
       fileType,
       filename,
-      formula: input.formula === true,
-      merge: input.merge !== false,
       mergeFields,
     },
   };
@@ -83,11 +79,11 @@ export function assertExportLimit(total: number) {
   }
 }
 
-function cellText(value: unknown, formula: boolean) {
+function cellText(value: unknown) {
   if (value == null) {
     return "";
   }
-  if (!formula && typeof value === "boolean") {
+  if (typeof value === "boolean") {
     return value ? "是" : "否";
   }
   if (typeof value === "object") {
@@ -187,9 +183,9 @@ function mergeRanges(columns: ExportColumn[], rows: Record<string, unknown>[], m
     }
     let start = 0;
     while (start < rows.length) {
-      const value = cellText(rows[start]?.[column.field], true);
+      const value = cellText(rows[start]?.[column.field]);
       let end = start;
-      while (end + 1 < rows.length && value && cellText(rows[end + 1]?.[column.field], true) === value) {
+      while (end + 1 < rows.length && value && cellText(rows[end + 1]?.[column.field]) === value) {
         end += 1;
       }
       if (end > start) {
@@ -202,16 +198,16 @@ function mergeRanges(columns: ExportColumn[], rows: Record<string, unknown>[], m
   return ranges;
 }
 
-function buildCsv(columns: ExportColumn[], rows: Record<string, unknown>[], formula: boolean) {
+function buildCsv(columns: ExportColumn[], rows: Record<string, unknown>[]) {
   const header = columns.map((column) => csvCell(column.title)).join(",");
-  const body = rows.map((row) => columns.map((column) => csvCell(cellText(row[column.field], formula))).join(","));
+  const body = rows.map((row) => columns.map((column) => csvCell(cellText(row[column.field]))).join(","));
   return Buffer.from(`\uFEFF${[header, ...body].join("\n")}`, "utf8");
 }
 
 function buildXlsx(columns: ExportColumn[], rows: Record<string, unknown>[], request: ExportRequest) {
   const sheetRows = [
     columns.map((column) => column.title),
-    ...rows.map((row) => columns.map((column) => cellText(row[column.field], request.formula))),
+    ...rows.map((row) => columns.map((column) => cellText(row[column.field]))),
   ];
   const sheetData = sheetRows
     .map((cells, rowIndex) => {
@@ -224,7 +220,7 @@ function buildXlsx(columns: ExportColumn[], rows: Record<string, unknown>[], req
       return `<row r="${rowIndex + 1}">${body}</row>`;
     })
     .join("");
-  const merges = request.merge ? mergeRanges(columns, rows, request.mergeFields) : [];
+  const merges = mergeRanges(columns, rows, request.mergeFields);
   const mergeXml =
     merges.length > 0
       ? `<mergeCells count="${merges.length}">${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>`
@@ -262,7 +258,7 @@ export function buildExportFile(rows: Record<string, unknown>[], request: Export
     return {
       filename,
       contentType: "text/csv;charset=utf-8",
-      body: buildCsv(request.columns, formatted, request.formula),
+      body: buildCsv(request.columns, formatted),
     };
   }
   return {

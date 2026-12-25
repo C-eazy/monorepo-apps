@@ -3,7 +3,9 @@ import { type ComponentType, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
 import { logout } from "./api/auth";
 import { findAccessMenu, menuPath, pageMenus, routeKey, shellMenus } from "./navigation";
+import { JobNotices } from "./JobNotices";
 import { ExportJobsPage } from "./pages/ExportJobsPage";
+import { ImportJobsPage } from "./pages/ImportJobsPage";
 import { HomePage } from "./pages/HomePage";
 import { MenuPage } from "./pages/MenuPage";
 import { PackagePage } from "./pages/PackagePage";
@@ -55,32 +57,48 @@ function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const user = useCurrentUser();
-  const menus = [...shellMenus(useCurrentMenus()), { key: "exports", label: "我的导出", icon: "导出" }];
+  const menus = [
+    ...shellMenus(useCurrentMenus()),
+    { key: "exports", label: "我的导出", icon: "导出" },
+    { key: "imports", label: "我的导入", icon: "导入" },
+  ];
   return (
-    <AdminShell
-      title="AI Admin"
-      menus={menus}
-      homeKey="home"
-      activeKey={routeKey(location.pathname)}
-      user={user.name}
-      headerExtra={
-        <button
-          type="button"
-          className="rounded-lg border border-[#e6ebf2] bg-[#f7f9fc] px-3 py-1.5 text-[13px] text-[#3d4b5c]"
-          onClick={() => navigate("/exports")}
-        >
-          我的导出
-        </button>
-      }
-      onLogout={() => void logout()}
-      onNavigate={(key) => {
-        if (!key.startsWith("dir:")) {
-          navigate(`/${key}`);
+    <>
+      <AdminShell
+        title="AI Admin"
+        menus={menus}
+        homeKey="home"
+        activeKey={routeKey(location.pathname)}
+        user={user.name}
+        headerExtra={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="rounded-lg border border-[#e6ebf2] bg-[#f7f9fc] px-3 py-1.5 text-[13px] text-[#3d4b5c]"
+              onClick={() => navigate("/exports")}
+            >
+              我的导出
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border border-[#e6ebf2] bg-[#f7f9fc] px-3 py-1.5 text-[13px] text-[#3d4b5c]"
+              onClick={() => navigate("/imports")}
+            >
+              我的导入
+            </button>
+          </div>
         }
-      }}
-    >
-      <Outlet />
-    </AdminShell>
+        onLogout={() => void logout()}
+        onNavigate={(key) => {
+          if (!key.startsWith("dir:")) {
+            navigate(`/${key}`);
+          }
+        }}
+      >
+        <Outlet />
+      </AdminShell>
+      <JobNotices />
+    </>
   );
 }
 
@@ -92,6 +110,7 @@ function App() {
       <Route element={<AdminLayout />}>
         <Route path="home" element={<HomePage />} />
         <Route path="exports" element={<ExportJobsPage />} />
+        <Route path="imports" element={<ImportJobsPage />} />
         {routes.map((menu) => {
           const route = menuPath(menu.route);
           return <Route key={menu.id} path={route} element={<MenuRoutePage route={route} />} />;

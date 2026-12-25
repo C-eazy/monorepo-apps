@@ -38,6 +38,13 @@ export {
   subscribeExportEvents,
   type ExportJobEvent,
 } from "./components/table/export-file";
+export {
+  connectImportEvents,
+  downloadImportJobFile,
+  importJobsUrlOf,
+  subscribeImportEvents,
+  type ImportJobEvent,
+} from "./components/table/import-file";
 export { Toolbar } from "./components/toolbar/Toolbar";
 export { nestTreeRecords, sampleTreeRecords } from "./components/table/tree-records";
 export { actionColumn, TablePanel, type TablePanelAction } from "./components/table/TablePanel";

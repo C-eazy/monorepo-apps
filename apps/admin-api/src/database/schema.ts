@@ -209,3 +209,54 @@ export const exportJob = biz.table("export_job", {
   // 最近修改时间
   lastUpdateDate: timestamp("last_update_date", { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const importJob = biz.table("import_job", {
+  // 导入任务 ID
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  // 租户 ID。查询和下载都按这个字段隔离
+  tenantId: varchar("tenant_id", { length: 64 }).notNull(),
+  // 提交人 ID。我的导入只返回当前登录人的任务
+  createdBy: varchar("created_by", { length: 64 }).notNull(),
+  // 提交人名称。为空表示会话里没有名称
+  createdByName: varchar("created_by_name", { length: 100 }),
+  // 业务资源。materials 物料，supplyCenters 供应中心，supplyUnits 计划工厂
+  resource: varchar("resource", { length: 40 }).notNull(),
+  // 菜单名称。列表里用来区分从哪个页面提交
+  menuName: varchar("menu_name", { length: 100 }).notNull(),
+  // 上传的文件名称，含扩展名
+  filename: varchar("filename", { length: 200 }).notNull(),
+  // 文件类型。xlsx 或 csv
+  fileType: varchar("file_type", { length: 10 }).notNull(),
+  // 上传文件大小，单位字节
+  fileSize: integer("file_size").notNull(),
+  // 上传文件的保存路径
+  filePath: varchar("file_path", { length: 500 }).notNull(),
+  // 任务状态。pending 排队，running 运行中，success 成功，failed 失败
+  status: varchar("status", { length: 20 }).notNull().default("pending"),
+  // 运行说明。失败时写原因，成功时写新增和更新条数。为空表示尚未结束
+  message: varchar("message", { length: 500 }),
+  // 文件里的数据行数。为空表示尚未解析
+  totalCount: integer("total_count"),
+  // 新增条数。为空表示尚未写入
+  createdCount: integer("created_count"),
+  // 更新条数。为空表示尚未写入
+  updatedCount: integer("updated_count"),
+  // 校验失败的行数。为空表示尚未校验
+  failedCount: integer("failed_count"),
+  // 错误文件路径。为空表示没有错误文件
+  errorFilePath: varchar("error_file_path", { length: 500 }),
+  // 运行时长，单位毫秒。为空表示尚未结束
+  durationMs: integer("duration_ms"),
+  // 提交时的列和导入参数，JSON 文本
+  requestBody: text("request_body").notNull(),
+  // 开始运行时间。为空表示尚未开始
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  // 结束时间。为空表示尚未结束
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  // 最近修改人 ID。为空表示尚未记录修改人
+  lastUpdatedBy: varchar("last_updated_by", { length: 64 }),
+  // 创建时间，也是提交时间
+  creationDate: timestamp("creation_date", { withTimezone: true }).defaultNow().notNull(),
+  // 最近修改时间
+  lastUpdateDate: timestamp("last_update_date", { withTimezone: true }).defaultNow().notNull(),
+});

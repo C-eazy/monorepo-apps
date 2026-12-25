@@ -30,8 +30,6 @@ export function ExportDialog({
   const [fileType, setFileType] = useState<ExportFileType>("xlsx");
   const [scope, setScope] = useState<ExportDataScope>(selectedCount > 0 ? "selected" : "page");
   const [checked, setChecked] = useState<string[]>(fields.map((field) => field.field));
-  const [formula, setFormula] = useState(false);
-  const [merge, setMerge] = useState(true);
   const fieldKey = fields.map((field) => field.field).join("\0");
 
   useEffect(() => {
@@ -42,8 +40,6 @@ export function ExportDialog({
     setFileType("xlsx");
     setScope(selectedCount > 0 ? "selected" : "page");
     setChecked(fields.map((field) => field.field));
-    setFormula(false);
-    setMerge(true);
   }, [defaultFilename, fieldKey, open, selectedCount]);
 
   const scopeOptions = useMemo(() => {
@@ -79,8 +75,6 @@ export function ExportDialog({
                 fileType,
                 scope,
                 fields: checked,
-                formula,
-                merge,
               });
             }}
           >
@@ -130,16 +124,6 @@ export function ExportDialog({
               </label>
             ))}
           </div>
-        </div>
-
-        <label style={{ textAlign: "right" }}>参数设置</label>
-        <div style={{ display: "flex", gap: 16 }}>
-          <Checkbox checked={formula} onChange={(event) => setFormula(event.target.checked)}>
-            公式
-          </Checkbox>
-          <Checkbox checked={merge} onChange={(event) => setMerge(event.target.checked)}>
-            合并
-          </Checkbox>
         </div>
       </div>
     </Modal>

@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from "@nestjs/common";
-import { ApiBody, ApiCookieAuth, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import { BatchWrite } from "../../common/batch-write";
 import { ListQuery, UseFieldList } from "../../common/list-query";
 import type { ClientSession } from "../../auth/auth.service";
@@ -19,6 +20,8 @@ import {
 import { DuplicateMaterialDto, MaterialBatchDeleteDto, MaterialBatchPatchDto, MaterialBatchWriteDto } from "./materials.swagger";
 import { BizApi } from "../../apis/biz-api.decorator";
 import { ExportJobsService } from "../export-jobs/export-jobs.service";
+import { ImportJobsService } from "../import-jobs/import-jobs.service";
+import { importBodySchema, type ImportUpload } from "../import-jobs/import-upload";
 import { materialListFields, MaterialsService } from "./materials.service";
 
 const idPipe = new ZodValidationPipe(MaterialIdSchema);
@@ -35,6 +38,7 @@ export class MaterialsController {
   constructor(
     private readonly materials: MaterialsService,
     private readonly exportJobs: ExportJobsService,
+    private readonly importJobs: ImportJobsService,
   ) {}
 
   @Post("query")
@@ -59,6 +63,24 @@ export class MaterialsController {
   @ListQuery(materialListFields)
   export(@CurrentUser() user: ClientSession, @Body() body: Record<string, unknown>) {
     return this.exportJobs.submit("materials", body, user);
+  }
+
+  @Post("import")
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 20 * 1024 * 1024 } }))
+  @ApiConsumes("multipart/form-data")
+  @ApiOperation({
+    summary: "导入物料",
+    description:
+      "用 multipart/form-data 上传 xlsx 或 csv。file 是文件，columns 是表格列的 JSON，menuName 是页面名称。接口只提交异步任务。后台整批校验，有一行失败就全部不写；全部通过后按物料编码加计划单元新增或更新。结果通过导入任务推送。",
+  })
+  @ApiBody({ schema: importBodySchema })
+  import(
+    @CurrentUser() user: ClientSession,
+    @UploadedFile() file: ImportUpload | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.importJobs.submit("materials", file, body ?? {}, user);
   }
 
   @Get("overview")

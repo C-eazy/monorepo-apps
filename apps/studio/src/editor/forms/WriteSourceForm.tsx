@@ -16,7 +16,7 @@ export function WriteSourceForm({
   label: string;
   hint?: string;
   value: WriteSource | undefined;
-  usage: Extract<BizApiUsage, "write" | "export">;
+  usage: Extract<BizApiUsage, "write" | "export" | "import">;
   onChange: (value: WriteSource | undefined) => void;
 }) {
   const source = value ?? { url: "" };
@@ -70,7 +70,7 @@ function WriteSourceDialog({
 }: {
   title: string;
   source: WriteSource;
-  usage: Extract<BizApiUsage, "write" | "export">;
+  usage: Extract<BizApiUsage, "write" | "export" | "import">;
   onClose: () => void;
   onConfirm: (source: WriteSource) => void;
 }) {

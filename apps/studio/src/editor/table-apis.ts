@@ -40,11 +40,16 @@ export function defaultTableApis(apis: BizApi[], listUrl: string): TableApis {
   const exportApi =
     apis.find((item) => item.kind === "export" && item.url === exportUrl) ??
     apis.find((item) => item.kind === "export" && pathOf(item.url) === pathOf(exportUrl));
+  const importUrl = withSearch(`${path}/import`);
+  const importApi =
+    apis.find((item) => item.kind === "import" && item.url === importUrl) ??
+    apis.find((item) => item.kind === "import" && pathOf(item.url) === pathOf(importUrl));
   return {
     create: writeOf(matchApi(apis, "POST", resource), resource, "POST"),
     update: writeOf(matchApi(apis, "PUT", resource), resource, "PUT"),
     remove: writeOf(matchApi(apis, "DELETE", resource), resource, "DELETE"),
     export: writeOf(exportApi, exportUrl, "POST"),
+    ...(importApi ? { import: writeOf(importApi, importUrl, "POST") } : {}),
   };
 }
 
@@ -65,8 +70,9 @@ export function compactTableApis(apis: TableApis | undefined): TableApis | undef
     update: compactWriteSource(apis.update),
     remove: compactWriteSource(apis.remove),
     export: compactWriteSource(apis.export),
+    import: compactWriteSource(apis.import),
   };
-  if (!next.create && !next.update && !next.remove && !next.export) {
+  if (!next.create && !next.update && !next.remove && !next.export && !next.import) {
     return undefined;
   }
   return next;

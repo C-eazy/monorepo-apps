@@ -3,10 +3,11 @@ import { and, asc, count, eq, inArray, isNull, ne, notInArray, or } from "drizzl
 import type { ClientSession } from "../../auth/auth.service";
 import { assertDistinctIds } from "../../common/batch-write";
 import { assertExportLimit, buildExportFile, readExportRequest } from "../../common/export-file";
+import { errorText, importInput, zodMessages, type ImportIssue, type ImportOutcome, type ImportSheet } from "../../common/import-file";
 import { buildListWhere, listFieldColumns, readPage, readUseFieldList, type ListFields } from "../../common/list-query";
 import { DatabaseService } from "../../database/database.service";
 import { mdMaterial } from "../../database/schema";
-import type { DuplicateMaterial, MaterialPatch, MaterialWrite } from "./materials.schemas";
+import { MaterialWriteSchema, type DuplicateMaterial, type MaterialPatch, type MaterialWrite } from "./materials.schemas";
 
 export const materialListFields = {
   material: { type: "text", label: "物料编码", column: mdMaterial.material },
@@ -286,6 +287,68 @@ export class MaterialsService {
       user,
     );
     return created.list[0];
+  }
+
+  /** 整批导入：先逐行校验并收集全部错误，有错一行都不写；全部通过后在同一事务里按物料编码加计划单元新增或更新。 */
+  async importRows(sheet: ImportSheet, user: ClientSession): Promise<ImportOutcome> {
+    const existing = await this.database.db.select().from(mdMaterial).where(eq(mdMaterial.tenantId, user.tenantId));
+    const byKey = new Map(existing.map((row) => [uniqueKey(row.material, row.supplyUnitCode), row]));
+    const issues: ImportIssue[] = [];
+    const seen = new Map<string, number>();
+    const creates: Array<ReturnType<MaterialsService["normalize"]>> = [];
+    const updates: Array<ReturnType<MaterialsService["normalize"]> & { id: number }> = [];
+    for (const row of sheet.rows) {
+      const material = (row.values.material ?? "").trim().toUpperCase();
+      const unit = (row.values.supplyUnitCode ?? "").trim().toUpperCase();
+      const current = material && unit ? byKey.get(uniqueKey(material, unit)) : undefined;
+      const parsed = MaterialWriteSchema.safeParse(importInput(materialListFields, row, current, ["material", "supplyUnitCode"]));
+      if (!parsed.success) {
+        issues.push({ rowNumber: row.rowNumber, message: zodMessages(parsed.error.issues) });
+        continue;
+      }
+      let record: ReturnType<MaterialsService["normalize"]>;
+      try {
+        record = this.normalize(parsed.data);
+      } catch (error) {
+        issues.push({ rowNumber: row.rowNumber, message: errorText(error, "数据不合法") });
+        continue;
+      }
+      const key = uniqueKey(record.material, record.supplyUnitCode);
+      const first = seen.get(key);
+      if (first) {
+        issues.push({ rowNumber: row.rowNumber, message: `物料编码和计划单元和第 ${first} 行重复` });
+        continue;
+      }
+      seen.set(key, row.rowNumber);
+      if (current) {
+        updates.push({ ...record, id: current.id });
+      } else {
+        creates.push(record);
+      }
+    }
+    if (issues.length > 0) {
+      return { ok: false, issues };
+    }
+    await this.database.db.transaction(async (tx) => {
+      for (const record of updates) {
+        const { id, ...values } = record;
+        await tx
+          .update(mdMaterial)
+          .set({ ...values, lastUpdatedBy: user.sub, lastUpdateDate: new Date() })
+          .where(and(eq(mdMaterial.id, id), eq(mdMaterial.tenantId, user.tenantId)));
+      }
+      for (let start = 0; start < creates.length; start += 500) {
+        await tx.insert(mdMaterial).values(
+          creates.slice(start, start + 500).map((record) => ({
+            ...record,
+            tenantId: user.tenantId,
+            createdBy: user.sub,
+            lastUpdatedBy: user.sub,
+          })),
+        );
+      }
+    });
+    return { ok: true, created: creates.length, updated: updates.length };
   }
 
   private normalize(input: MaterialWrite) {

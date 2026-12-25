@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from "@nestjs/common";
-import { ApiCookieAuth, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import { BizApi } from "../../apis/biz-api.decorator";
 import type { ClientSession } from "../../auth/auth.service";
 import { CurrentUser } from "../../auth/public.decorator";
@@ -17,6 +18,8 @@ import {
 } from "./supply-units.schemas";
 import { SupplyUnitBatchDeleteDto, SupplyUnitBatchPatchDto, SupplyUnitBatchWriteDto } from "./supply-units.swagger";
 import { ExportJobsService } from "../export-jobs/export-jobs.service";
+import { ImportJobsService } from "../import-jobs/import-jobs.service";
+import { importBodySchema, type ImportUpload } from "../import-jobs/import-upload";
 import { supplyUnitListFields, SupplyUnitsService } from "./supply-units.service";
 
 const idPipe = new ZodValidationPipe(SupplyUnitIdSchema);
@@ -32,6 +35,7 @@ export class SupplyUnitsController {
   constructor(
     private readonly supplyUnits: SupplyUnitsService,
     private readonly exportJobs: ExportJobsService,
+    private readonly importJobs: ImportJobsService,
   ) {}
 
   @Post("query")
@@ -56,6 +60,24 @@ export class SupplyUnitsController {
   @ListQuery(supplyUnitListFields)
   export(@CurrentUser() user: ClientSession, @Body() body: Record<string, unknown>) {
     return this.exportJobs.submit("supplyUnits", body, user);
+  }
+
+  @Post("import")
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 20 * 1024 * 1024 } }))
+  @ApiConsumes("multipart/form-data")
+  @ApiOperation({
+    summary: "导入计划工厂",
+    description:
+      "用 multipart/form-data 上传 xlsx 或 csv。file 是文件，columns 是表格列的 JSON，menuName 是页面名称。接口只提交异步任务。后台整批校验，有一行失败就全部不写；全部通过后按编号新增或更新。结果通过导入任务推送。",
+  })
+  @ApiBody({ schema: importBodySchema })
+  import(
+    @CurrentUser() user: ClientSession,
+    @UploadedFile() file: ImportUpload | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.importJobs.submit("supplyUnits", file, body ?? {}, user);
   }
 
   @Get(":id")

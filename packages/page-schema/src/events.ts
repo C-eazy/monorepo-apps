@@ -169,7 +169,7 @@ export const actionCatalog = [
   {
     name: "importTable",
     label: "导入表格",
-    description: "选择 CSV 文件，按表头匹配列标题或字段名后插入表格",
+    description: "选择 Excel 或 CSV 文件。表格配了导入接口时上传文件并等导入完成，然后刷新表格；没配时按表头匹配列标题或字段名后插入表格",
     fields: [{ name: "table", label: "表格", kind: "string" }],
     outputs: ["成功", "失败"] as const,
   },

@@ -13,6 +13,7 @@ import {
   uploadExportJobFile,
   type ExportDialogValues,
 } from "./export-file";
+import { configuredImportUrlOf, pickImportFile, uploadImportFile } from "./import-file";
 import { useFeedback } from "../feedback/feedback";
 import type { ColumnsDefine, ListTable as ListTableInstance } from "@visactor/vtable";
 import { ListTable } from "@visactor/react-vtable";
@@ -708,6 +709,25 @@ export function Table({
           setExportOpen(true);
         }),
       importRows: async () => {
+        const importUrl = configuredImportUrlOf(
+          propsRef.current.apis?.import?.url,
+          dataRef.current.source?.url?.trim() || propsRef.current.source?.url?.trim() || "",
+        );
+        if (importUrl) {
+          const file = await pickImportFile();
+          if (!file) {
+            return { count: 0 };
+          }
+          const done = await uploadImportFile({
+            url: importUrl,
+            method: propsRef.current.apis?.import?.method,
+            file,
+            columns: exportableColumns(propsRef.current.columns),
+            menuName: propsRef.current.title?.trim() || undefined,
+          });
+          await onRefreshRef.current?.();
+          return { count: (done.createdCount ?? 0) + (done.updatedCount ?? 0), message: done.message ?? undefined };
+        }
         const text = await pickCsvText();
         if (text == null) {
           return { count: 0 };
@@ -834,7 +854,7 @@ export function Table({
         throw new Error("当前表格没有导出任务接口");
       }
       const filename = fileNameWithExt(values.filename, values.fileType);
-      const blob = buildExportBlob(columns, rows, values, mergeFields);
+      const blob = buildExportBlob(columns, rows, values.fileType, mergeFields);
       await uploadExportJobFile(jobsUrl, {
         blob,
         filename,

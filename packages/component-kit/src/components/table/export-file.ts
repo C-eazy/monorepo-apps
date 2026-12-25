@@ -13,8 +13,6 @@ export type ExportDialogValues = {
   fileType: ExportFileType;
   scope: ExportDataScope;
   fields: string[];
-  formula: boolean;
-  merge: boolean;
 };
 
 export function exportableColumns(columns: TableColumn[]): ExportColumn[] {
@@ -64,11 +62,11 @@ export function fileNameWithExt(filename: string, fileType: ExportFileType) {
   return `${stamped}.${fileType}`;
 }
 
-function cellText(value: unknown, formula: boolean) {
+function cellText(value: unknown) {
   if (value == null) {
     return "";
   }
-  if (!formula && typeof value === "boolean") {
+  if (typeof value === "boolean") {
     return value ? "是" : "否";
   }
   if (typeof value === "object") {
@@ -81,9 +79,9 @@ function csvCell(value: string) {
   return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-export function buildCsv(columns: ExportColumn[], rows: Record<string, unknown>[], formula: boolean) {
+export function buildCsv(columns: ExportColumn[], rows: Record<string, unknown>[]) {
   const header = columns.map((column) => csvCell(column.title)).join(",");
-  const body = rows.map((row) => columns.map((column) => csvCell(cellText(row[column.field], formula))).join(","));
+  const body = rows.map((row) => columns.map((column) => csvCell(cellText(row[column.field]))).join(","));
   return `\uFEFF${[header, ...body].join("\n")}`;
 }
 
@@ -211,9 +209,9 @@ function mergeRanges(
     }
     let start = 0;
     while (start < rows.length) {
-      const value = cellText(rows[start]?.[column.field], true);
+      const value = cellText(rows[start]?.[column.field]);
       let end = start;
-      while (end + 1 < rows.length && value && cellText(rows[end + 1]?.[column.field], true) === value) {
+      while (end + 1 < rows.length && value && cellText(rows[end + 1]?.[column.field]) === value) {
         end += 1;
       }
       if (end > start) {
@@ -229,11 +227,11 @@ function mergeRanges(
 export function buildXlsx(
   columns: ExportColumn[],
   rows: Record<string, unknown>[],
-  options: { formula: boolean; merge: boolean; mergeFields?: string[] },
+  mergeFields: string[] = [],
 ) {
   const sheetRows = [
     columns.map((column) => column.title),
-    ...rows.map((row) => columns.map((column) => cellText(row[column.field], options.formula))),
+    ...rows.map((row) => columns.map((column) => cellText(row[column.field]))),
   ];
   const sheetData = sheetRows
     .map((cells, rowIndex) => {
@@ -246,7 +244,7 @@ export function buildXlsx(
       return `<row r="${rowIndex + 1}">${body}</row>`;
     })
     .join("");
-  const merges = options.merge ? mergeRanges(columns, rows, options.mergeFields ?? []) : [];
+  const merges = mergeRanges(columns, rows, mergeFields);
   const mergeXml =
     merges.length > 0
       ? `<mergeCells count="${merges.length}">${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>`
@@ -282,13 +280,13 @@ export function buildXlsx(
 export function buildExportBlob(
   columns: ExportColumn[],
   rows: Record<string, unknown>[],
-  values: Pick<ExportDialogValues, "fileType" | "formula" | "merge">,
+  fileType: ExportFileType,
   mergeFields: string[] = [],
 ) {
-  if (values.fileType === "csv") {
-    return new Blob([buildCsv(columns, rows, values.formula)], { type: "text/csv;charset=utf-8" });
+  if (fileType === "csv") {
+    return new Blob([buildCsv(columns, rows)], { type: "text/csv;charset=utf-8" });
   }
-  return buildXlsx(columns, rows, { formula: values.formula, merge: values.merge, mergeFields });
+  return buildXlsx(columns, rows, mergeFields);
 }
 
 export type ExportJobEvent = {
@@ -527,8 +525,6 @@ export async function downloadBackendExport(options: {
       columns: options.columns,
       fileType: options.values.fileType,
       filename: options.values.filename,
-      formula: options.values.formula,
-      merge: options.values.merge,
       mergeFields: options.mergeFields ?? [],
       menuName: options.menuName,
     }),

@@ -43,6 +43,13 @@
       "when": 1798097888217,
       "tag": "0005_furry_shockwave",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798180231291,
+      "tag": "0006_old_doctor_doom",
+      "breakpoints": true
     }
   ]
 }

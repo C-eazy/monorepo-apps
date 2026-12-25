@@ -5,7 +5,7 @@ import { DiscoveryService, MetadataScanner, Reflector } from "@nestjs/core";
 import { LIST_QUERY_FIELDS, USE_FIELD_LIST, type ListFields } from "../common/list-query";
 import { BIZ_API } from "./biz-api.decorator";
 
-export type ApiKind = "list" | "detail" | "write" | "overview" | "export";
+export type ApiKind = "list" | "detail" | "write" | "overview" | "export" | "import";
 
 export type ApiCatalogItem = {
   id: string;
@@ -67,6 +67,9 @@ function describe(resource: string, handler: string, method: ApiCatalogItem["met
   }
   if (handler === "export" || leaf === "export") {
     return { kind: "export" as const, name: `导出${resource}` };
+  }
+  if (handler === "import" || leaf === "import") {
+    return { kind: "import" as const, name: `导入${resource}` };
   }
   if (handler === "upload" || leaf === "upload") {
     return { kind: "export" as const, name: `上传${resource}` };

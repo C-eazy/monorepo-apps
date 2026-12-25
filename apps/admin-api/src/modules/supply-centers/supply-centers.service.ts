@@ -3,10 +3,11 @@ import { and, asc, count, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import type { ClientSession } from "../../auth/auth.service";
 import { assertDistinctIds } from "../../common/batch-write";
 import { assertExportLimit, buildExportFile, readExportRequest } from "../../common/export-file";
+import { errorText, importInput, zodMessages, type ImportIssue, type ImportOutcome, type ImportSheet } from "../../common/import-file";
 import { buildListWhere, listFieldColumns, readPage, readUseFieldList, type ListFields } from "../../common/list-query";
 import { DatabaseService } from "../../database/database.service";
 import { mdSupplyCenter } from "../../database/schema";
-import type { SupplyCenterPatch, SupplyCenterWrite } from "./supply-centers.schemas";
+import { SupplyCenterWriteSchema, type SupplyCenterPatch, type SupplyCenterWrite } from "./supply-centers.schemas";
 
 export const supplyCenterListFields = {
   supplyCenterCode: { type: "text", label: "供应中心编号", column: mdSupplyCenter.supplyCenterCode },
@@ -307,6 +308,120 @@ export class SupplyCentersService {
       deleted.sort((left, right) => (order.get(String(left.id)) ?? 0) - (order.get(String(right.id)) ?? 0));
       return { list: deleted, total: deleted.length };
     });
+  }
+
+  /** 整批导入：先逐行校验并收集全部错误，有错一行都不写；全部通过后在同一事务里按编号新增或更新。 */
+  async importRows(sheet: ImportSheet, user: ClientSession): Promise<ImportOutcome> {
+    const existing = await this.activeRows(this.database.db, user.tenantId);
+    const byCode = new Map(existing.map((row) => [row.supplyCenterCode, row]));
+    const issues: ImportIssue[] = [];
+    const seen = new Map<string, number>();
+    const creates: Array<{ rowNumber: number; record: ReturnType<SupplyCentersService["normalize"]> }> = [];
+    const updates: Array<{ rowNumber: number; id: number; previous: CenterRow; record: ReturnType<SupplyCentersService["normalize"]> }> = [];
+    for (const row of sheet.rows) {
+      const code = (row.values.supplyCenterCode ?? "").trim();
+      const current = code ? byCode.get(code) : undefined;
+      const parsed = SupplyCenterWriteSchema.safeParse(importInput(supplyCenterListFields, row, current, ["supplyCenterCode"]));
+      if (!parsed.success) {
+        issues.push({ rowNumber: row.rowNumber, message: zodMessages(parsed.error.issues) });
+        continue;
+      }
+      let record: ReturnType<SupplyCentersService["normalize"]>;
+      try {
+        record = this.normalize(parsed.data);
+      } catch (error) {
+        issues.push({ rowNumber: row.rowNumber, message: errorText(error, "数据不合法") });
+        continue;
+      }
+      const first = seen.get(record.supplyCenterCode);
+      if (first) {
+        issues.push({ rowNumber: row.rowNumber, message: `供应中心编号和第 ${first} 行重复` });
+        continue;
+      }
+      seen.set(record.supplyCenterCode, row.rowNumber);
+      if (current) {
+        updates.push({ rowNumber: row.rowNumber, id: current.id, previous: current, record });
+      } else {
+        creates.push({ rowNumber: row.rowNumber, record });
+      }
+    }
+    const next = new Map(byCode);
+    for (const item of [...updates, ...creates]) {
+      next.set(item.record.supplyCenterCode, { ...next.get(item.record.supplyCenterCode), ...item.record } as CenterRow);
+    }
+    for (const item of [...updates, ...creates]) {
+      try {
+        this.assertParent(item.record.supplyCenterCode, item.record.parentSupplyCenterCode, next, new Map(), "id" in item ? String(item.id) : undefined);
+      } catch (error) {
+        issues.push({ rowNumber: item.rowNumber, message: errorText(error, "上级供应中心不合法") });
+      }
+    }
+    if (issues.length > 0) {
+      return { ok: false, issues };
+    }
+    await this.database.db.transaction(async (tx) => {
+      const live = new Map((await this.activeRows(tx, user.tenantId)).map((row) => [row.supplyCenterCode, row]));
+      for (const item of this.orderByParent(creates.map((entry) => entry.record))) {
+        const parent = item.parentSupplyCenterCode ? live.get(item.parentSupplyCenterCode) : undefined;
+        const [row] = await tx
+          .insert(mdSupplyCenter)
+          .values({
+            ...item,
+            supplyHierarchyPath: hierarchyPath(item.supplyCenterCode, parent?.supplyHierarchyPath ?? null),
+            tenantId: user.tenantId,
+            createdBy: user.sub,
+            lastUpdatedBy: user.sub,
+          })
+          .returning();
+        if (!row) {
+          throw new BadRequestException("供应中心写入失败");
+        }
+        live.set(row.supplyCenterCode, row);
+      }
+      for (const item of this.orderByParent(updates.map((entry) => ({ ...entry, ...entry.record })))) {
+        const before = live.get(item.record.supplyCenterCode) ?? item.previous;
+        const parent = item.record.parentSupplyCenterCode ? live.get(item.record.parentSupplyCenterCode) : undefined;
+        if (item.record.parentSupplyCenterCode && !parent) {
+          throw new BadRequestException("上级供应中心不存在");
+        }
+        const nextPath = hierarchyPath(item.record.supplyCenterCode, parent?.supplyHierarchyPath ?? null);
+        const [row] = await tx
+          .update(mdSupplyCenter)
+          .set({ ...item.record, supplyHierarchyPath: nextPath, lastUpdatedBy: user.sub, lastUpdateDate: new Date() })
+          .where(and(eq(mdSupplyCenter.id, item.id), eq(mdSupplyCenter.tenantId, user.tenantId)))
+          .returning();
+        if (!row) {
+          throw new NotFoundException("供应中心不存在");
+        }
+        if (before.supplyHierarchyPath && before.supplyHierarchyPath !== nextPath) {
+          await tx
+            .update(mdSupplyCenter)
+            .set({
+              supplyHierarchyPath: sql<string>`${nextPath} || substring(${mdSupplyCenter.supplyHierarchyPath} from ${before.supplyHierarchyPath.length + 1})`,
+              lastUpdatedBy: user.sub,
+              lastUpdateDate: new Date(),
+            })
+            .where(
+              and(
+                eq(mdSupplyCenter.tenantId, user.tenantId),
+                eq(mdSupplyCenter.deleteFlag, false),
+                ne(mdSupplyCenter.id, row.id),
+                sql`${mdSupplyCenter.supplyHierarchyPath} like ${`${before.supplyHierarchyPath}/%`}`,
+              ),
+            );
+        }
+        for (const [code, current] of live) {
+          if (before.supplyHierarchyPath && current.supplyHierarchyPath?.startsWith(`${before.supplyHierarchyPath}/`)) {
+            live.set(code, {
+              ...current,
+              supplyHierarchyPath: `${nextPath}${current.supplyHierarchyPath.slice(before.supplyHierarchyPath.length)}`,
+            });
+          }
+        }
+        live.set(row.supplyCenterCode, row);
+      }
+    });
+    return { ok: true, created: creates.length, updated: updates.length };
   }
 
   private normalize(input: SupplyCenterWrite) {

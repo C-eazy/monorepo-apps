@@ -6,7 +6,7 @@ export type TableHandle = {
   addRow: (patch?: Record<string, unknown>) => Record<string, unknown>;
   removeRows: () => Promise<Record<string, unknown>[]>;
   exportRows: () => Promise<{ count: number }>;
-  importRows: () => Promise<{ count: number }>;
+  importRows: () => Promise<{ count: number; message?: string }>;
   saveRows: () => Promise<Record<string, unknown>[]>;
 };
 
@@ -16,7 +16,7 @@ export type TableApi = {
   addRow: (id: string, patch?: Record<string, unknown>) => Record<string, unknown>;
   removeRows: (id: string) => Promise<Record<string, unknown>[]>;
   exportRows: (id: string) => Promise<{ count: number }>;
-  importRows: (id: string) => Promise<{ count: number }>;
+  importRows: (id: string) => Promise<{ count: number; message?: string }>;
   saveRows: (id: string) => Promise<Record<string, unknown>[]>;
   attach: (id: string, handle: TableHandle) => () => void;
 };

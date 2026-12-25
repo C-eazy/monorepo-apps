@@ -52,7 +52,9 @@ export function runButtonClick(options: {
   }
   if (action === "import") {
     return tables.importRows(tableId).then((result) => {
-      if (result.count > 0) {
+      if (result.message) {
+        feedback?.success(result.message);
+      } else if (result.count > 0) {
         feedback?.success(`已导入 ${result.count} 行`);
       }
       return result;

@@ -108,6 +108,16 @@ JSON 接口统一信封：`{ code, msg, data, requestId, requestTime }`。成功
 
 新增可全量导出的业务资源时，实现 `countExport` 和 `exportFile`，并登记到导出任务的资源表。
 
+## 导入
+
+导入由业务资源提供 `POST .../import`，用 `multipart/form-data` 上传：`file` 是 `.xlsx` 或 `.csv`，上限 20MB；`columns` 是表格列的 JSON，后端按表头文字或字段名匹配列；`menuName` 是页面名称。接口只提交异步任务，写入 `biz.import_job`。单次最多 5000 行。
+
+后台逐行校验并收集全部错误。有一行失败就整批不写，任务记为失败，并生成错误文件，列出原行号、原因和原数据。全部通过后在同一事务里按资源的唯一键新增或更新：文件里没出现的列，更新时保持原值。成功和失败都通过 SSE 推送给提交人。
+
+导入任务和导出任务一样按 `createdBy` 隔离。原文件和错误文件落在 `data/imports/{tenantId}/`。
+
+新增可导入的业务资源时，实现 `importRows`，并登记到导入任务的资源表。
+
 ## 接口目录
 
 业务控制器加 `@BizApi("资源中文名")`。`GET /apis` 自动收集这些控制器上的路由，登录、菜单、权限这些平台接口不进目录。
@@ -148,5 +158,6 @@ node .cursor/skills/nestjs-api-paths/scripts/check-api-paths.mjs
 6. 服务层按 `user.tenantId` 过滤
 7. 在 `app.module.ts` 注册模块
 8. 需要全量导出时，接到导出任务
+9. 需要导入时，接到导入任务
 
 整体仓库说明见根目录 [`PROJECTS.md`](../../PROJECTS.md)。

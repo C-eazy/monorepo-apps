@@ -20,7 +20,7 @@ pnpm --dir packages/page-schema catalog
 | `pnpm typecheck` | 类型检查 |
 | `pnpm catalog` | 根据当前目录生成 `catalog.json` |
 
-当前目录版本：`catalogDocument.version` 为 `2.53.0`。
+当前目录版本：`catalogDocument.version` 为 `2.54.0`。
 
 ## Spec
 
