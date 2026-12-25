@@ -8,6 +8,7 @@ export type TableHandle = {
   exportRows: () => Promise<{ count: number }>;
   importRows: () => Promise<{ count: number; message?: string }>;
   saveRows: () => Promise<Record<string, unknown>[]>;
+  hasDirty: () => boolean;
 };
 
 export type TableApi = {
@@ -18,6 +19,7 @@ export type TableApi = {
   exportRows: (id: string) => Promise<{ count: number }>;
   importRows: (id: string) => Promise<{ count: number; message?: string }>;
   saveRows: (id: string) => Promise<Record<string, unknown>[]>;
+  hasDirty: (id: string) => boolean;
   attach: (id: string, handle: TableHandle) => () => void;
 };
 
@@ -51,6 +53,9 @@ function createTables(): TableApi {
     },
     saveRows(id) {
       return handleOf(id, "表格没有显示，不能保存").saveRows();
+    },
+    hasDirty(id) {
+      return handleOf(id, "表格没有显示，不能检查修改").hasDirty();
     },
     attach(id, handle) {
       mounted.set(id, handle);

@@ -1,5 +1,5 @@
 import { JsonRenderPage } from "@ai-admin/component-kit";
-import type { Spec } from "@ai-admin/page-schema";
+import { specHasSplit, type Spec } from "@ai-admin/page-schema";
 import { useEffect, useState } from "react";
 import { getPublishedPage } from "../api/pages";
 
@@ -39,12 +39,14 @@ export function PublishedPage({ pageId }: { pageId: string }) {
     };
   }, [pageId]);
 
+  const fill = spec ? specHasSplit(spec) : false;
+
   return (
-    <div className="rounded-lg bg-white p-6">
+    <div className={fill ? "flex h-full min-h-0 flex-col overflow-hidden rounded-lg bg-white p-6" : "rounded-lg bg-white p-6"}>
       {error ? <div className="admin-page-enter text-admin-muted">{error}</div> : null}
       {!error && !spec ? <PageSkeleton /> : null}
       {spec ? (
-        <div className="admin-page-enter">
+        <div className={fill ? "admin-page-enter min-h-0 flex-1" : "admin-page-enter"}>
           <JsonRenderPage spec={spec} />
         </div>
       ) : null}

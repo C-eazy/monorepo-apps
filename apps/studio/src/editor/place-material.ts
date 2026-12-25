@@ -1,5 +1,5 @@
 import { createElement, createElementId, type ComponentType, type Spec } from "@ai-admin/page-schema";
-import { insertElement } from "../spec/page-state";
+import { insertElement, insertSplit } from "../spec/page-state";
 
 const toolbarButtons = [
   { title: "新增", description: "新增一行", action: "add", variant: "primary" },
@@ -36,6 +36,12 @@ function attachTableToolbar(spec: Spec, tableId: string) {
 
 export function placeMaterial(spec: Spec, parentId: string, index: number, type: ComponentType) {
   const id = createElementId();
+  if (type === "Split") {
+    const firstId = createElementId();
+    const secondId = createElementId();
+    const next = insertSplit(spec, parentId, index, id, firstId, secondId);
+    return next === spec ? { spec, id: null } : { spec: next, id };
+  }
   let next = insertElement(spec, parentId, index, id, createElement(type, id));
   if (next === spec) {
     return { spec, id: null };

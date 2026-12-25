@@ -18,6 +18,11 @@ function setChildren(element: SpecElement, children: string[]): SpecElement {
   return { ...element, children };
 }
 
+export function isSplitPane(spec: Spec, id: string) {
+  const parentId = parentKeyOf(spec, id);
+  return Boolean(parentId && spec.elements[parentId]?.type === "Split");
+}
+
 export function parentKeyOf(spec: Spec, id: string) {
   return (
     Object.entries(spec.elements).find(([, element]) =>
@@ -82,6 +87,10 @@ export function removeElement(spec: Spec, id: string): Spec {
   if (id === spec.root) {
     return spec;
   }
+  const parentId = parentKeyOf(spec, id);
+  if (parentId && spec.elements[parentId]?.type === "Split") {
+    return spec;
+  }
   const removed = new Set<string>([id]);
   const visit = (nodeId: string) => {
     const children = readChildren(spec.elements[nodeId]);
@@ -128,6 +137,9 @@ export function insertElement(
   if (!parent || !children || spec.elements[id] || !canPlace(parent, element.type)) {
     return spec;
   }
+  if (parent.type === "Split" && children.length >= 2) {
+    return spec;
+  }
   const nextChildren = [...children];
   nextChildren.splice(Math.max(0, Math.min(index, nextChildren.length)), 0, id);
   const next = {
@@ -159,6 +171,9 @@ export function relocateElement(
   if (!fromKey || !from || !to || !fromChildren || !toChildren || !canPlace(to, spec.elements[id]?.type ?? "Heading")) {
     return spec;
   }
+  if (to.type === "Split" && fromKey !== parentKey && toChildren.length >= 2) {
+    return spec;
+  }
   const fromIndex = fromChildren.indexOf(id);
   if (fromIndex < 0) {
     return spec;
@@ -184,9 +199,12 @@ export function relocateElement(
       },
     };
   }
+  if (from.type === "Split") {
+    return spec;
+  }
   const dest = [...toChildren];
   dest.splice(nextIndex, 0, id);
-  return {
+  const next = {
     ...spec,
     elements: {
       ...spec.elements,
@@ -194,4 +212,43 @@ export function relocateElement(
       [parentKey]: setChildren(to, dest),
     },
   };
+  const parsed = SpecSchema.safeParse(next);
+  return parsed.success ? parsed.data : spec;
+}
+
+export function insertSplit(
+  spec: Spec,
+  parentKey: string,
+  index: number,
+  id: string,
+  firstId: string,
+  secondId: string,
+): Spec {
+  const parent = spec.elements[parentKey];
+  const children = readChildren(parent);
+  if (!parent || !children || spec.elements[id] || spec.elements[firstId] || spec.elements[secondId] || !canPlace(parent, "Split")) {
+    return spec;
+  }
+  if (parent.type === "Split" && children.length >= 2) {
+    return spec;
+  }
+  const nextChildren = [...children];
+  nextChildren.splice(Math.max(0, Math.min(index, nextChildren.length)), 0, id);
+  const next = {
+    ...spec,
+    elements: {
+      ...spec.elements,
+      [id]: {
+        id,
+        type: "Split" as const,
+        props: { direction: "vertical" as const, ratio: 50 },
+        children: [firstId, secondId],
+      },
+      [firstId]: { id: firstId, type: "Column" as const, props: { align: "start" as const, gap: 16 }, children: [] },
+      [secondId]: { id: secondId, type: "Column" as const, props: { align: "start" as const, gap: 16 }, children: [] },
+      [parentKey]: setChildren(parent, nextChildren),
+    },
+  };
+  const parsed = SpecSchema.safeParse(next);
+  return parsed.success ? parsed.data : spec;
 }

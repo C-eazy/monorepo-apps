@@ -21,32 +21,46 @@ export type CanvasColumn = {
   linkDetect?: boolean;
   checked?: (args: CellArgs) => boolean;
   fieldFormat?: (record: Record<string, unknown>) => string;
-  style?: {
-    textAlign?: "left" | "center" | "right";
-    color?: string;
-    bgColor?: string;
-    marked?:
-      | boolean
-      | { shape?: "triangle"; position?: "left-top"; bgColor?: string; size?: number }
-      | ((args: {
-          col: number;
-          row: number;
-          table: {
-            getCellOriginRecord?: (col: number, row: number) => unknown;
-            getCellRawRecord?: (col: number, row: number) => unknown;
-          };
-        }) => boolean | { shape?: "triangle"; position?: "left-top"; bgColor?: string; size?: number });
-    buttonStyle?: {
-      buttonColor?: string;
-      buttonBorderColor?: string;
-      buttonLineWidth?: number;
-      buttonBorderRadius?: number;
-      buttonHoverColor?: string;
-      buttonHoverBorderColor?: string;
-      buttonTextHoverColor?: string;
-      buttonPadding?: number;
-    };
-  };
+  style?:
+    | {
+        textAlign?: "left" | "center" | "right";
+        color?: string;
+        bgColor?: string;
+        marked?:
+          | boolean
+          | { shape?: "triangle"; position?: "left-top"; bgColor?: string; size?: number }
+          | ((args: {
+              col: number;
+              row: number;
+              table: {
+                getCellOriginRecord?: (col: number, row: number) => unknown;
+                getCellRawRecord?: (col: number, row: number) => unknown;
+              };
+            }) => boolean | { shape?: "triangle"; position?: "left-top"; bgColor?: string; size?: number });
+        buttonStyle?: {
+          buttonColor?: string;
+          buttonBorderColor?: string;
+          buttonLineWidth?: number;
+          buttonBorderRadius?: number;
+          buttonHoverColor?: string;
+          buttonHoverBorderColor?: string;
+          buttonTextHoverColor?: string;
+          buttonPadding?: number;
+        };
+      }
+    | ((args: {
+        col: number;
+        row: number;
+        table: {
+          getCellOriginRecord?: (col: number, row: number) => unknown;
+          getCellRawRecord?: (col: number, row: number) => unknown;
+        };
+      }) => {
+        textAlign?: "left" | "center" | "right";
+        color?: string;
+        bgColor?: string;
+        marked?: boolean | { shape?: "triangle"; position?: "left-top"; bgColor?: string; size?: number };
+      });
   headerStyle?: { textAlign?: "left" | "center" | "right" };
   headerIcon?: {
     type: "svg";
@@ -358,6 +372,29 @@ function cellRecordOf(args: {
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined;
 }
 
+function currentRowStyle(
+  align: "left" | "center" | "right" | undefined,
+  rules?: ColumnRuleView,
+) {
+  if (!rules?.isCurrentRow) {
+    return align ? { textAlign: align } : undefined;
+  }
+  return (args: {
+    col: number;
+    row: number;
+    table: {
+      getCellOriginRecord?: (col: number, row: number) => unknown;
+      getCellRawRecord?: (col: number, row: number) => unknown;
+    };
+  }) => {
+    const record = cellRecordOf(args);
+    return {
+      ...(align ? { textAlign: align } : {}),
+      ...(rules.isCurrentRow?.(record) ? { bgColor: "#e6f4ff" } : {}),
+    };
+  };
+}
+
 function dirtyMarkOf(record: Record<string, unknown> | undefined, field: string, rules?: ColumnRuleView) {
   if (!rules?.isDirtyCell?.(record, field)) {
     return false;
@@ -376,7 +413,7 @@ function mapDataColumn(column: TableColumn, page: FormatterPage, rules?: ColumnR
     sort: column.sortable === true,
     filter: columnCanFilter(column),
     showOverflow: column.showOverflow !== false,
-    style: align ? { textAlign: align } : undefined,
+    style: currentRowStyle(align, rules),
     headerStyle: align ? { textAlign: align } : undefined,
   };
   if (rules && columnShowsRequired(column, rules)) {
@@ -416,17 +453,28 @@ function mapDataColumn(column: TableColumn, page: FormatterPage, rules?: ColumnR
     delete mapped.checked;
   }
   if (spec.style || spec.align) {
+    const baseStyle = typeof mapped.style === "function" ? undefined : mapped.style;
     mapped.style = {
-      ...mapped.style,
+      ...baseStyle,
       ...spec.style,
       ...(spec.style?.buttonStyle ? { buttonStyle: { ...spec.style.buttonStyle } } : {}),
-      ...(spec.align ? { textAlign: mapped.style?.textAlign ?? spec.align } : {}),
+      ...(spec.align ? { textAlign: baseStyle?.textAlign ?? spec.align } : {}),
     };
   }
-  if (rules?.isDirtyCell) {
-    mapped.style = {
-      ...mapped.style,
-      marked: (args) => dirtyMarkOf(cellRecordOf(args), column.dataIndex, rules),
+  if (rules?.isDirtyCell || rules?.isCurrentRow) {
+    const baseStyle = mapped.style;
+    mapped.style = (args) => {
+      const resolved = typeof baseStyle === "function" ? baseStyle(args) : (baseStyle ?? {});
+      const record = cellRecordOf(args);
+      const markedValue = rules.isDirtyCell ? dirtyMarkOf(record, column.dataIndex, rules) : resolved.marked;
+      const marked = typeof markedValue === "function" ? markedValue(args) : markedValue;
+      return {
+        ...("buttonStyle" in resolved ? { buttonStyle: resolved.buttonStyle } : {}),
+        textAlign: resolved.textAlign,
+        color: resolved.color,
+        bgColor: rules.isCurrentRow?.(record) ? "#e6f4ff" : resolved.bgColor,
+        ...(marked !== undefined ? { marked } : {}),
+      };
     };
   }
   const field = column.dataIndex;
@@ -526,6 +574,7 @@ export function mapColumns(
             showOverflow: false,
             fixed: "left",
             mergeCell: selectionMerge,
+            style: currentRowStyle(undefined, rules),
           },
         ]
       : rowSelection === "radio"
@@ -538,6 +587,7 @@ export function mapColumns(
               showOverflow: false,
               fixed: "left",
               mergeCell: selectionMerge,
+              style: currentRowStyle(undefined, rules),
             },
           ]
         : [];

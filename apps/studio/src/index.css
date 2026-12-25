@@ -77,3 +77,62 @@ body {
   opacity: 1;
   pointer-events: auto;
 }
+
+.page-fill {
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-fill .admin-page-gate.is-ready {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.layout-fill {
+  min-height: 0;
+}
+
+.split-fill-table {
+  flex: 1;
+  min-height: 0;
+}
+
+.split-pane > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.layout-fill > :has(.split-host),
+.layout-fill > :has(.split-fill-table),
+.layout-fill :has(> .split-host),
+.layout-fill :has(> .split-fill-table) {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.layout-fill.ant-tabs {
+  display: flex;
+  flex-direction: column;
+}
+
+.layout-fill.ant-tabs .ant-tabs-content-holder,
+.layout-fill.ant-tabs .ant-tabs-body-holder,
+.layout-fill.ant-tabs .ant-tabs-body,
+.layout-fill.ant-tabs .ant-tabs-content,
+.layout-fill.ant-tabs .ant-tabs-tabpane {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}

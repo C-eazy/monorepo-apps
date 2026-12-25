@@ -13,7 +13,7 @@ export { Form, type FormHandle } from "./components/form/Form";
 export { FormProvider, PageForm, useForms, type FormApi } from "./components/page/form-state";
 export { TableProvider, useTables, type TableApi, type TableHandle } from "./components/page/table-state";
 export { runButtonClick, tableIdOfButton } from "./components/page/button-action";
-export { Card, Column, Grid, Row, Stack, Tab, Tabs } from "./components/layout/Layout";
+export { Card, Column, Grid, PageFillProvider, Row, Split, SplitDesignProvider, Stack, Tab, Tabs, useSplitPaneFill } from "./components/layout/Layout";
 export { AdminShell, type AdminMenuItem } from "./components/layout/AdminShell";
 export { CheckTree, type CheckTreeNode } from "./components/tree/CheckTree";
 export { useFeedback } from "./components/feedback/feedback";

@@ -1,4 +1,4 @@
-import type { CardProps, FlowProps, GridProps, StackProps, TabsProps } from "@ai-admin/page-schema";
+import type { CardProps, FlowProps, GridProps, SplitProps, StackProps, TabsProps } from "@ai-admin/page-schema";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Heading } from "../heading/Heading";
 import {
@@ -6,6 +6,7 @@ import {
   Column as ColumnLayout,
   Grid as GridLayout,
   Row as RowLayout,
+  Split as SplitLayout,
   Stack as StackLayout,
   Tab,
   Tabs as TabsLayout,
@@ -128,4 +129,64 @@ export const Tabs: StoryObj<TabsProps> = {
     centered: { control: "boolean", description: "页签是否居中。" },
   },
   render: (props) => <TabsLayout props={props} panes={tabPanes} />,
+};
+
+function SplitPaneContent({ title, description }: { title: string; description: string }) {
+  return (
+    <div
+      style={{
+        height: "100%",
+        overflow: "auto",
+        padding: 12,
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
+      }}
+    >
+      <Heading props={{ title, description }} />
+      {Array.from({ length: 8 }, (_, index) => (
+        <div
+          key={index}
+          style={{
+            padding: 12,
+            border: "1px solid #f0f0f0",
+            borderRadius: 8,
+            background: "#fafafa",
+          }}
+        >
+          {title} 内容 {index + 1}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export const Split: StoryObj<SplitProps> = {
+  args: { direction: "vertical", ratio: 50 },
+  argTypes: {
+    direction: {
+      control: "select",
+      options: ["vertical", "horizontal"],
+      description: "分栏方向。vertical 上下分栏，horizontal 左右分栏。",
+    },
+    ratio: {
+      control: { type: "number", min: 20, max: 80 },
+      description: "第一块面板占比，范围 20 到 80。拖中间分隔条只改当前预览。",
+    },
+  },
+  render: (props) => {
+    const horizontal = props.direction === "horizontal";
+    return (
+      <SplitLayout props={props}>
+        <SplitPaneContent
+          title={horizontal ? "左面板" : "上面板"}
+          description="第一块面板。内容超出时在面板内滚动。"
+        />
+        <SplitPaneContent
+          title={horizontal ? "右面板" : "下面板"}
+          description="第二块面板。拖中间分隔条改比例。"
+        />
+      </SplitLayout>
+    );
+  },
 };

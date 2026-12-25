@@ -20,6 +20,7 @@ export type ColumnRuleView = {
   inlineEdit?: boolean;
   dirtyEpoch?: number;
   isDirtyCell?: (record: Record<string, unknown> | undefined, field: string) => boolean;
+  isCurrentRow?: (record: Record<string, unknown> | undefined) => boolean;
 };
 
 function readPath(root: unknown, path: string): unknown {

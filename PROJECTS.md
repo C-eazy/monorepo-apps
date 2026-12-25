@@ -2,7 +2,7 @@
 
 `ai-admin-agent-studio` 是一个 pnpm 单体仓库，用来搭建「用 AI 生成管理后台页面，再在运行时渲染出来」的整条链路。页面长什么样由一份共享的页面规格（Spec）描述；设计器负责编辑和发布，管理端负责按规格渲染，权限拆成「谁能进设计器」和「业务后台里谁能看哪些菜单」。
 
-本地依赖由根目录 `docker-compose.yml` 提供：PostgreSQL（`5432`）和 Keycloak（`8080`）。同一份 Compose 还会拉起健康看板和日志面板。启动步骤和常用地址见根目录 [`README.md`](./README.md)。
+本地依赖由根目录 `docker-compose.yml` 提供：PostgreSQL（`5432`）和 Keycloak（`8080`）。同一份 Compose 还会拉起健康看板和日志面板。启动步骤和全部服务地址见根目录 [`README.md`](./README.md)。
 
 ## 怎么串起来
 
@@ -43,23 +43,7 @@ admin-web (5173) ── /api ──► admin-api (4600) ──► client-permiss
 
 开发时先停掉已经单独开着的 `dev:*` 任务，再执行 `pnpm dev`。控制台里可以按服务看状态、健康和日志，停止时按依赖倒序退出。
 
-监控入口：
-
-| 地址 | 作用 |
-| --- | --- |
-| `http://127.0.0.1:3001` | Uptime Kuma 健康看板。本地账号 `admin` / `adminadmin1` |
-| `http://127.0.0.1:9999` | Dozzle，看容器实时日志 |
-| `http://127.0.0.1:3000` | Grafana，查 Loki 里的历史日志。账号 `admin` / `admin` |
-| `http://127.0.0.1:4111` | Mastra，看 Agent 自己的调用链 |
-
-四个 Nest 服务的 `GET /health` 会检查数据库和下游。不健康时返回 `503`。接口文档在各自的 `/docs`：
-
-| 服务 | 文档 |
-| --- | --- |
-| page-api | http://127.0.0.1:4300/docs |
-| permission-api | http://127.0.0.1:4400/docs |
-| client-permission-api | http://127.0.0.1:4500/docs |
-| admin-api | http://127.0.0.1:4600/docs |
+四个 Nest 服务的 `GET /health` 会检查数据库和下游。不健康时返回 `503`。接口文档在各自的 `/docs`。全部启动地址见根目录 [`README.md`](./README.md)。
 
 本地部署和应用开发不要同时占用同一组端口。部署前先停掉 `pnpm dev`。`agent-api` 仍在本机用 `pnpm dev:agent` 启动，观测继续走 Mastra 页面。
 

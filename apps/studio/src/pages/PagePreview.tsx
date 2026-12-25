@@ -1,5 +1,5 @@
 import { Button, SchemaPage } from "@ai-admin/component-kit";
-import type { ButtonProps } from "@ai-admin/page-schema";
+import { specHasSplit, type ButtonProps } from "@ai-admin/page-schema";
 import { useEffect, useState } from "react";
 import { getPublishedPage, type PageRecord } from "../api/pages";
 import { draftKey, readDraft, type Draft } from "../editor/draft-store";
@@ -46,9 +46,9 @@ export function PagePreview({ pageId }: { pageId: string }) {
           <Button variant="default" props={buttonProps("去编辑", "edit")} onAction={() => openPageEditor(pageId)} />
         </div>
       </header>
-      <main className="min-h-0 flex-1 overflow-auto p-4">
+      <main className={`min-h-0 flex-1 p-4 ${page && specHasSplit(page.schema) ? "overflow-hidden" : "overflow-auto"}`}>
         {page ? (
-          <div className="mx-auto max-w-[1200px] rounded-md bg-white p-4">
+          <div className={`mx-auto max-w-[1200px] rounded-md bg-white p-4 ${specHasSplit(page.schema) ? "flex h-full min-h-0 flex-col" : ""}`}>
             <SchemaPage spec={page.schema} />
           </div>
         ) : (
@@ -97,9 +97,9 @@ export function DraftPreview({ documentId }: { documentId: string }) {
           />
         </div>
       </header>
-      <main className="min-h-0 flex-1 overflow-auto p-4">
+      <main className={`min-h-0 flex-1 p-4 ${draft && specHasSplit(draft.spec) ? "overflow-hidden" : "overflow-auto"}`}>
         {draft ? (
-          <div className="mx-auto max-w-[1200px] rounded-md bg-white p-4">
+          <div className={`mx-auto max-w-[1200px] rounded-md bg-white p-4 ${specHasSplit(draft.spec) ? "flex h-full min-h-0 flex-col" : ""}`}>
             <SchemaPage key={draft.savedAt} spec={draft.spec} />
           </div>
         ) : (

@@ -35,6 +35,7 @@ import { createPortal } from "react-dom";
 import "@xyflow/react/dist/style.css";
 import { Button, executeFlow, type FlowAssume, type FlowTraceStep } from "@ai-admin/component-kit";
 import { DialogButton } from "../../ui/dialog";
+import { hasTextSelection, isEditingText, isModKey } from "../history";
 import { ApiSelect } from "../forms/ApiSelect";
 import { actionNode, conditionNode, createPort, nodeLabel, withTrigger } from "./event-flow";
 
@@ -211,12 +212,104 @@ function FlowCanvas({
   const dragged = useRef({ moved: false });
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const clipNode = useRef<FlowNode | null>(null);
+  const past = useRef<{ nodes: EventNode[]; edges: typeof edges; selectedId: string | null }[]>([]);
+  const future = useRef<{ nodes: EventNode[]; edges: typeof edges; selectedId: string | null }[]>([]);
+  const coalesceUntil = useRef(0);
   const { screenToFlowPosition } = useReactFlow();
+
+  const record = (coalesce = false) => {
+    const now = Date.now();
+    if (!(coalesce && now < coalesceUntil.current)) {
+      past.current.push({
+        nodes: nodesRef.current,
+        edges: edgesRef.current,
+        selectedId: selectedRef.current,
+      });
+      future.current = [];
+    }
+    coalesceUntil.current = coalesce ? now + 700 : 0;
+  };
+
+  const applySnap = (snap: { nodes: EventNode[]; edges: typeof edges; selectedId: string | null }) => {
+    setNodes(snap.nodes);
+    setEdges(snap.edges);
+    setSelectedId(snap.selectedId);
+    coalesceUntil.current = 0;
+  };
+
+  const undoFlow = () => {
+    const previous = past.current.pop();
+    if (!previous) {
+      return;
+    }
+    future.current.push({
+      nodes: nodesRef.current,
+      edges: edgesRef.current,
+      selectedId: selectedRef.current,
+    });
+    applySnap(previous);
+  };
+
+  const redoFlow = () => {
+    const next = future.current.pop();
+    if (!next) {
+      return;
+    }
+    past.current.push({
+      nodes: nodesRef.current,
+      edges: edgesRef.current,
+      selectedId: selectedRef.current,
+    });
+    applySnap(next);
+  };
+
+  const flowNodeOf = (node: EventNode): FlowNode => ({
+    id: node.id,
+    kind: node.data.kind,
+    action: node.data.action,
+    position: node.position,
+    inputs: node.data.inputs,
+    outputs: node.data.outputs,
+    when: node.data.when,
+    dry: node.data.dry || undefined,
+  });
+
+  const copyNode = () => {
+    const current = nodesRef.current.find((node) => node.id === selectedRef.current);
+    if (!current || current.data.kind === "trigger") {
+      return false;
+    }
+    clipNode.current = flowNodeOf(current);
+    return true;
+  };
+
+  const pasteNode = () => {
+    const source = clipNode.current;
+    if (!source) {
+      return;
+    }
+    record();
+    const created: FlowNode = {
+      ...source,
+      id: crypto.randomUUID(),
+      position: { x: source.position.x + 40, y: source.position.y + 40 },
+      inputs: source.inputs.map((port) => ({ ...port, id: crypto.randomUUID() })),
+      outputs: source.outputs.map((port) => ({ ...port, id: crypto.randomUUID() })),
+    };
+    setNodes((current) => [...current, toReactNode(created)]);
+    setSelectedId(created.id);
+  };
 
   const onConnect = useCallback((connection: Connection) => {
     if (!connection.source || !connection.target || connection.source === connection.target) {
       return;
     }
+    record();
     setEdges((current) => addEdge({ ...connection, id: crypto.randomUUID() }, current));
   }, []);
 
@@ -226,6 +319,7 @@ function FlowCanvas({
     if (!created) {
       return;
     }
+    record();
     setNodes((current) => [...current, toReactNode(created)]);
     setSelectedId(created.id);
     setMessage("");
@@ -262,6 +356,7 @@ function FlowCanvas({
     if (!selected) {
       return;
     }
+    record(true);
     setNodes((current) =>
       current.map((node) => (node.id === selected.id ? { ...node, data: { ...node.data, ...patch } } : node)),
     );
@@ -280,7 +375,14 @@ function FlowCanvas({
     if (!selected) {
       return;
     }
-    patchSelected({ [direction]: selected.data[direction].filter((port) => port.id !== portId) });
+    record();
+    setNodes((current) =>
+      current.map((node) =>
+        node.id === selected.id
+          ? { ...node, data: { ...node.data, [direction]: node.data[direction].filter((port) => port.id !== portId) } }
+          : node,
+      ),
+    );
     setEdges((current) =>
       current.filter((edge) => (direction === "outputs" ? edge.sourceHandle !== portId : edge.targetHandle !== portId)),
     );
@@ -290,10 +392,63 @@ function FlowCanvas({
     if (!selected || selected.data.kind === "trigger") {
       return;
     }
+    record();
     setNodes((current) => current.filter((node) => node.id !== selected.id));
     setEdges((current) => current.filter((edge) => edge.source !== selected.id && edge.target !== selected.id));
     setSelectedId(null);
   };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (isEditingText(event) || hasTextSelection()) {
+        return;
+      }
+      if (!isModKey(event)) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "z" && event.shiftKey) {
+        event.preventDefault();
+        redoFlow();
+        return;
+      }
+      if (key === "z") {
+        event.preventDefault();
+        undoFlow();
+        return;
+      }
+      if (key === "y") {
+        event.preventDefault();
+        redoFlow();
+        return;
+      }
+      if (key === "c") {
+        event.preventDefault();
+        copyNode();
+        return;
+      }
+      if (key === "v") {
+        event.preventDefault();
+        pasteNode();
+        return;
+      }
+      if (key === "x") {
+        event.preventDefault();
+        if (copyNode()) {
+          removeSelected();
+        }
+        return;
+      }
+      if (key === "d") {
+        event.preventDefault();
+        if (copyNode()) {
+          pasteNode();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const currentFlow = (): EventFlow => {
     const nextNodes: FlowNode[] = nodes.map((node) => ({
@@ -364,7 +519,7 @@ function FlowCanvas({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-black/45 p-4">
+    <div className="fixed inset-0 z-50 flex bg-black/45 p-4" data-studio-flow="">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-md bg-white shadow-[0_8px_28px_rgba(0,0,0,0.18)]">
         <div className="flex h-12 shrink-0 items-center gap-3 border-b border-[#f0f0f0] px-4">
           <span className="text-sm font-medium">事件流</span>
@@ -417,11 +572,15 @@ function FlowCanvas({
               nodeTypes={nodeTypes}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
-              onBeforeDelete={async ({ nodes: doomed, edges: doomedEdges }) => ({
-                nodes: doomed.filter((node) => node.data.kind !== "trigger"),
-                edges: doomedEdges,
-              })}
+              onBeforeDelete={async ({ nodes: doomed, edges: doomedEdges }) => {
+                record();
+                return {
+                  nodes: doomed.filter((node) => node.data.kind !== "trigger"),
+                  edges: doomedEdges,
+                };
+              }}
               onConnect={onConnect}
+              onNodeDragStart={() => record()}
               onNodeClick={(_, node) => setSelectedId(node.id)}
               onPaneClick={() => setSelectedId(null)}
               isValidConnection={(connection) => connection.source !== connection.target}

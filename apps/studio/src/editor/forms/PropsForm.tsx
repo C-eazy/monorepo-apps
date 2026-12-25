@@ -36,6 +36,7 @@ const fieldLabels: Record<string, string> = {
   action: "动作",
   variant: "样式",
   direction: "方向",
+  ratio: "比例",
   gap: "间距",
   widget: "组件",
   minWidth: "最小宽",

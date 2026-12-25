@@ -10,6 +10,7 @@ import type {
   HeadingProps,
   PageSource,
   SearchBarProps,
+  SplitProps,
   StackProps,
   TableProps,
   TabsProps,
@@ -21,7 +22,7 @@ import type { ReactNode } from "react";
 import { Button } from "../components/button/Button";
 import { Dialog } from "../components/dialog/Dialog";
 import { Heading } from "../components/heading/Heading";
-import { Card, Column, Grid, Row, Stack, Tab, Tabs } from "../components/layout/Layout";
+import { Card, Column, Grid, Row, Split, Stack, Tab, Tabs, useSplitPaneFill } from "../components/layout/Layout";
 import { PageForm } from "../components/page/form-state";
 import {
   PageDataProvider,
@@ -113,11 +114,18 @@ function TableNode({ id, props, children }: { id: string; props: TableProps; chi
   );
 }
 
+function fillTableWrap(fill: boolean) {
+  return fill
+    ? { display: "flex", flexDirection: "column" as const, flex: 1, minHeight: 0, height: "100%" }
+    : undefined;
+}
+
 function TableBody({ id, props, toolbar }: { id: string; props: TableProps; toolbar?: ReactNode }) {
   const data = usePageDataContext();
   const runner = useEventRunner();
+  const paneFill = useSplitPaneFill();
   return (
-    <div>
+    <div className={paneFill ? "split-fill-table" : undefined} style={fillTableWrap(paneFill)}>
       {data.error ? <Alert type="error" message={data.error} style={{ marginBottom: 8 }} /> : null}
       <Table
         id={id}
@@ -125,6 +133,7 @@ function TableBody({ id, props, toolbar }: { id: string; props: TableProps; tool
         records={data.active || data.filled ? data.records : undefined}
         total={data.active || data.filled ? data.total : undefined}
         loading={data.loading}
+        filled={data.filled}
         toolbar={toolbar}
         onPageChange={data.active ? data.changePage : undefined}
         onRefresh={data.active ? () => void data.reload() : undefined}
@@ -156,8 +165,9 @@ function TreeTableBody({ id, props, toolbar }: { id: string; props: TreeTablePro
   const runner = useEventRunner();
   const sourceRecords = data.active || data.filled ? data.records : sampleTreeRecords;
   const records = nestTreeRecords(sourceRecords, props);
+  const paneFill = useSplitPaneFill();
   return (
-    <div>
+    <div className={paneFill ? "split-fill-table" : undefined} style={fillTableWrap(paneFill)}>
       {data.error ? <Alert type="error" message={data.error} style={{ marginBottom: 8 }} /> : null}
       <Table
         id={id}
@@ -169,6 +179,7 @@ function TreeTableBody({ id, props, toolbar }: { id: string; props: TreeTablePro
         records={records}
         total={records.length}
         loading={data.loading}
+        filled={data.filled}
         toolbar={toolbar}
         onRefresh={data.active ? () => void data.reload() : undefined}
         onCellClick={(cell) => {
@@ -195,6 +206,23 @@ function GanttNode({ props }: { props: GanttProps }) {
         ? data.data.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item))
         : undefined;
   return <Gantt props={props} records={data.active ? records : undefined} />;
+}
+
+function ServiceBody({ children }: { children?: ReactNode }) {
+  const paneFill = useSplitPaneFill();
+  return (
+    <div
+      className={paneFill ? "layout-fill" : undefined}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
+        ...(paneFill ? { flex: 1, minHeight: 0, height: "100%", overflow: "hidden" } : {}),
+      }}
+    >
+      {children}
+    </div>
+  );
 }
 
 function TabsNode({ id, props }: { id: string; props: TabsProps }) {
@@ -225,6 +253,7 @@ export const { registry } = defineRegistry(catalog, {
     Column: ({ props, children }) => <Column props={withoutId(props) as FlowProps}>{children}</Column>,
     Grid: ({ props, children }) => <Grid props={withoutId(props) as GridProps}>{children}</Grid>,
     Card: ({ props, children }) => <Card props={withoutId(props) as CardProps}>{children}</Card>,
+    Split: ({ props, children }) => <Split props={withoutId(props) as SplitProps}>{children}</Split>,
     Dialog: ({ props, children }) => (
       <Dialog id={props.id} props={withoutId(props) as DialogProps}>
         {children}
@@ -234,7 +263,7 @@ export const { registry } = defineRegistry(catalog, {
     Tab: ({ children }) => <Tab>{children}</Tab>,
     Service: ({ props, children }) => (
       <PageDataProvider id={props.id} source={withoutId(props) as PageSource}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{children}</div>
+        <ServiceBody>{children}</ServiceBody>
       </PageDataProvider>
     ),
     Heading: ({ props }) => <Heading props={withoutId(props) as HeadingProps} />,

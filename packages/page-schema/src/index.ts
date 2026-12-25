@@ -7,6 +7,12 @@ import {
   validateEventSpec,
   type Condition,
 } from "./events";
+import {
+  ParentLinkSchema,
+  parentLinkOf,
+  parentLinkParam,
+  type ParentLink,
+} from "./parent-link";
 
 export const componentTypes = [
   "Stack",
@@ -14,6 +20,7 @@ export const componentTypes = [
   "Column",
   "Grid",
   "Card",
+  "Split",
   "Dialog",
   "Tabs",
   "Tab",
@@ -127,6 +134,11 @@ export const GridPropsSchema = z.object({
 
 export const CardPropsSchema = z.object({
   title: z.string(),
+});
+
+export const SplitPropsSchema = z.object({
+  direction: z.enum(["vertical", "horizontal"]).default("vertical"),
+  ratio: z.number().int().min(20).max(80).default(50),
 });
 
 export const DialogPropsSchema = z.object({
@@ -334,6 +346,7 @@ export const TablePropsSchema = z.object({
   inlineEdit: z.boolean().default(true),
   source: PageSourceSchema.optional(),
   apis: TableApisSchema.optional(),
+  parentLink: ParentLinkSchema.optional(),
 });
 
 export const TreeTablePropsSchema = TablePropsSchema.extend({
@@ -389,6 +402,13 @@ const CardElementSchema = z.object({
   id: z.string().min(1),
   type: z.literal("Card"),
   props: CardPropsSchema,
+  children: z.array(z.string()),
+});
+
+const SplitElementSchema = z.object({
+  id: z.string().min(1),
+  type: z.literal("Split"),
+  props: SplitPropsSchema,
   children: z.array(z.string()),
 });
 
@@ -482,6 +502,7 @@ export const ElementSchema = z.discriminatedUnion("type", [
   ColumnElementSchema,
   GridElementSchema,
   CardElementSchema,
+  SplitElementSchema,
   DialogElementSchema,
   TabsElementSchema,
   TabElementSchema,
@@ -534,11 +555,94 @@ export const SpecSchema = z
           });
         }
       }
+      if (element.type === "Split" && element.children.length !== 2) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["elements", id, "children"],
+          message: "分栏必须正好有两个面板",
+        });
+      }
+      if (element.type === "Toolbar" || element.type === "Table" || element.type === "TreeTable") {
+        for (const childId of element.children) {
+          if (spec.elements[childId]?.type === "Split") {
+            ctx.addIssue({
+              code: "custom",
+              path: ["elements", id, "children"],
+              message: "分栏不能放进工具栏或表格",
+            });
+          }
+        }
+      }
     }
 
     validateEventSpec(spec, {
       addIssue: (issue) => ctx.addIssue({ code: "custom", path: issue.path, message: issue.message }),
     });
+
+    for (const [id, element] of Object.entries(spec.elements)) {
+      const link = parentLinkOf(element);
+      if (!link) {
+        continue;
+      }
+      const path = ["elements", id, "props", "parentLink"] as const;
+      if (link.table === id) {
+        ctx.addIssue({
+          code: "custom",
+          path: [...path, "table"],
+          message: "上级表格不能指向自己",
+        });
+      }
+      const parent = spec.elements[link.table];
+      if (!parent || (parent.type !== "Table" && parent.type !== "TreeTable")) {
+        ctx.addIssue({
+          code: "custom",
+          path: [...path, "table"],
+          message: "上级表格必须是同一页里的表格或树表格",
+        });
+      }
+      const seenParams = new Set<string>();
+      link.filters.forEach((filter, index) => {
+        const field = filter.field.trim();
+        const param = parentLinkParam(filter);
+        if (!field) {
+          ctx.addIssue({
+            code: "custom",
+            path: [...path, "filters", index, "field"],
+            message: "过滤条件要填写父表字段",
+          });
+        }
+        if (!param) {
+          ctx.addIssue({
+            code: "custom",
+            path: [...path, "filters", index, "param"],
+            message: "过滤条件要填写子表参数",
+          });
+        } else if (seenParams.has(param)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [...path, "filters", index, "param"],
+            message: `子表参数「${param}」重复了`,
+          });
+        } else {
+          seenParams.add(param);
+        }
+      });
+      const walked = new Set<string>([id]);
+      let cursor: string | undefined = link.table;
+      while (cursor) {
+        if (walked.has(cursor)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [...path, "table"],
+            message: "上级表格不能形成循环",
+          });
+          break;
+        }
+        walked.add(cursor);
+        const next: ParentLink | undefined = parentLinkOf(spec.elements[cursor]);
+        cursor = next?.table;
+      }
+    }
   });
 
 const componentDefinitions = [
@@ -571,6 +675,12 @@ const componentDefinitions = [
     grain: "layout" as const,
     description: "卡片容器。title 是卡片标题，内部可放其他组件。",
     schema: CardElementSchema,
+  },
+  {
+    type: "Split" as const,
+    grain: "layout" as const,
+    description: "双面板分栏。direction 为 vertical 时上下分栏，horizontal 时左右分栏。ratio 是第一块占比，默认 50。必须正好两个子节点，拖入后会自动生成两个纵向面板。上下主从表把父表放上面板，子表放下面板。分栏占满页面剩余高度，面板内表格跟着剩余空间伸缩。预览和发布页可拖分隔条，只影响当前打开。",
+    schema: SplitElementSchema,
   },
   {
     type: "Dialog" as const,
@@ -630,14 +740,14 @@ const componentDefinitions = [
   {
     type: "Table" as const,
     grain: "block" as const,
-    description: "画布表格。source 是这张表自己的列表接口，查询、翻页和刷新都请求它，不使用页面公共数据源。apis.create、apis.update、apis.remove、apis.export、apis.import 分别是新增、修改、删除、导出、导入接口。导入接口用 multipart/form-data 上传 Excel，异步处理，整批校验通过后按编号新增或更新；没配时列表地址以 /query 结尾就按它拼 /import，否则仍读本地 CSV 插入表格。列组件与搜索栏相同：输入、选择、双列选择、日期，也可以是文本、链接、标签、按钮、开关。widget 为 group 且带 children 时形成复合表头。选择和双列可用列上的 optionsSource 调远程选项。列可打开表头筛选。formatter 格式化单元格：date、datetime、number、percent，或函数 (value, row, page) => ...。page.state 是页面状态，按名称读取，page.data 是当前数据源的对象结果，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是这张表的数据源。page.sources 里页面和区域数据源带 data，表格数据源带 records。mergeFields 只列出允许合并的列，不会因为单元格显示值相同就合并。merge 是合并键，可以是字符串数组，表示行上的锚点字段，相邻行这些字段的值都相同且不为空才合并；也可以是函数 (row, field) => [...]，必须返回数组，相邻行返回的数组相同才合并。inlineEdit 默认打开，输入、选择、日期列可直接改单元格，editable 再按行收窄。关掉 inlineEdit 后单元格只读，「新增行」会打开弹窗填写。required 和 editable 可以是开关、条件，或函数 (row, page) => boolean。条件按当前行计算，路径可以是行字段、$isNew，或 page.state 下的页面状态。rowKey 是行主键，默认 id；主键为空或 $isNew 为 true 时视为新增行。单元格改完会触发 change，联动写在事件里，用「写入当前行」回写其他列。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分；没勾选或勾选行没改动时提示，不发请求。rowSelection 为 none 时保存全部已修改的行。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。请求体是 { list }。删除配了 apis.remove 时提交已落库行的 id，没配时只删本地行。导出全部数据时优先用 apis.export，没配时按列表地址拼 /export。保存前用「校验表格」检查必填。工具栏放在表格里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。",
+    description: "画布表格。source 是这张表自己的列表接口，查询、翻页和刷新都请求它，不使用页面公共数据源。parentLink 表示这张表跟着上级表格的当前行查询：table 是上级表格 id，filters 里 param 是子表参数、field 是父表字段，param 省略时与 field 相同。配了 parentLink 的表等上级当前行确定后再请求；上级没有当前行时保持空表。一张上级表可以带多张子表，子表可以分开放在不同页签里。apis.create、apis.update、apis.remove、apis.export、apis.import 分别是新增、修改、删除、导出、导入接口。导入接口用 multipart/form-data 上传 Excel，异步处理，整批校验通过后按编号新增或更新；没配时列表地址以 /query 结尾就按它拼 /import，否则仍读本地 CSV 插入表格。列组件与搜索栏相同：输入、选择、双列选择、日期，也可以是文本、链接、标签、按钮、开关。widget 为 group 且带 children 时形成复合表头。选择和双列可用列上的 optionsSource 调远程选项。列可打开表头筛选。formatter 格式化单元格：date、datetime、number、percent，或函数 (value, row, page) => ...。page.state 是页面状态，按名称读取，page.data 是当前数据源的对象结果，page.records 是当前列表，page.total 是总条数，page.query 是搜索条件，page.source 是这张表的数据源。page.sources 里页面和区域数据源带 data，表格数据源带 records。mergeFields 只列出允许合并的列，不会因为单元格显示值相同就合并。merge 是合并键，可以是字符串数组，表示行上的锚点字段，相邻行这些字段的值都相同且不为空才合并；也可以是函数 (row, field) => [...]，必须返回数组，相邻行返回的数组相同才合并。inlineEdit 默认打开，输入、选择、日期列可直接改单元格，editable 再按行收窄。关掉 inlineEdit 后单元格只读，「新增行」会打开弹窗填写。required 和 editable 可以是开关、条件，或函数 (row, page) => boolean。条件按当前行计算，路径可以是行字段、$isNew，或 page.state 下的页面状态。rowKey 是行主键，默认 id；主键为空或 $isNew 为 true 时视为新增行。单元格改完会触发 change，联动写在事件里，用「写入当前行」回写其他列。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分；没勾选或勾选行没改动时提示，不发请求。rowSelection 为 none 时保存全部已修改的行。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。请求体是 { list }。删除配了 apis.remove 时提交已落库行的 id，没配时只删本地行。导出全部数据时优先用 apis.export，没配时按列表地址拼 /export。保存前用「校验表格」检查必填。工具栏放在表格里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。",
     schema: TableElementSchema,
   },
   {
     type: "TreeTable" as const,
     grain: "block" as const,
     description:
-      "树表格。source 是列表接口。apis.create、apis.update、apis.remove、apis.export、apis.import 分别是新增、修改、删除、导出、导入接口。导入接口用 multipart/form-data 上传 Excel，异步处理，整批校验通过后按编号新增或更新；没配时列表地址以 /query 结尾就按它拼 /import，否则仍读本地 CSV 插入表格。treeField 是显示展开箭头的列。接口返回平铺记录时，用 nodeKey 作为节点字段，parentField 作为上级字段，组件会把下级收进 childrenKey，默认 children。接口已经返回 children 时，parentField 留空。树表会按页把列表取全，默认不分页。列配置与表格相同，inlineEdit 默认打开。关掉后单元格只读，「新增行」打开弹窗填写。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。删除配了 apis.remove 时提交已落库行及其下级的 id。工具栏放在树表里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。新增时数据里带上级字段，新行会挂到对应节点下。",
+      "树表格。source 是列表接口。parentLink 与表格相同，用来跟着上级表格的当前行查询。apis.create、apis.update、apis.remove、apis.export、apis.import 分别是新增、修改、删除、导出、导入接口。导入接口用 multipart/form-data 上传 Excel，异步处理，整批校验通过后按编号新增或更新；没配时列表地址以 /query 结尾就按它拼 /import，否则仍读本地 CSV 插入表格。treeField 是显示展开箭头的列。接口返回平铺记录时，用 nodeKey 作为节点字段，parentField 作为上级字段，组件会把下级收进 childrenKey，默认 children。接口已经返回 children 时，parentField 留空。树表会按页把列表取全，默认不分页。列配置与表格相同，inlineEdit 默认打开。关掉后单元格只读，「新增行」打开弹窗填写。rowSelection 默认多选。改过的单元格左上角显示红色角标，改动的行和新增的行会自动勾上。保存先校验有勾选行，再只提交勾选行里已修改的部分。保存时新增行走 apis.create，修改行走 apis.update；没配时按列表地址去掉 /query 后分别 POST、PUT。删除配了 apis.remove 时提交已落库行及其下级的 id。工具栏放在树表里，显示在标题行左侧。工具栏按钮默认是新增、删除、导入、导出、保存。新增时数据里带上级字段，新行会挂到对应节点下。",
     schema: TreeTableElementSchema,
   },
   {
@@ -687,12 +797,14 @@ export type RemoteSource = z.infer<typeof RemoteSourceSchema>;
 export type PageSource = z.infer<typeof PageSourceSchema>;
 export type WriteSource = z.infer<typeof WriteSourceSchema>;
 export type TableApis = z.infer<typeof TableApisSchema>;
+export type { ParentLink, ParentLinkFilter } from "./parent-link";
 export type PageState = z.infer<typeof PageStateSchema>;
 export type SearchField = z.infer<typeof SearchFieldSchema>;
 export type StackProps = z.infer<typeof StackPropsSchema>;
 export type FlowProps = z.infer<typeof FlowPropsSchema>;
 export type GridProps = z.infer<typeof GridPropsSchema>;
 export type CardProps = z.infer<typeof CardPropsSchema>;
+export type SplitProps = z.infer<typeof SplitPropsSchema>;
 export type DialogProps = z.infer<typeof DialogPropsSchema>;
 export type TabsProps = z.infer<typeof TabsPropsSchema>;
 export type TabProps = z.infer<typeof TabPropsSchema>;
@@ -731,6 +843,21 @@ export {
   type FlowPort,
 } from "./events";
 
+export {
+  childTablesOf,
+  isTableLike,
+  mergeParentQuery,
+  parentLinkOf,
+  parentLinkParam,
+  parentLinkQuery,
+  parentTablesOf,
+  stripParentQuery,
+  tableChildrenKeyOf,
+  tableRowKeyOf,
+  ParentLinkFilterSchema,
+  ParentLinkSchema,
+} from "./parent-link";
+
 export const specJsonSchema = z.toJSONSchema(
   SpecSchema,
   jsonSchemaOptions,
@@ -738,7 +865,7 @@ export const specJsonSchema = z.toJSONSchema(
 
 export const catalogDocument = {
   catalogId: "ai-admin.components",
-  version: "2.54.0",
+  version: "2.56.0",
   jsonSchema: "https://json-schema.org/draft/2020-12/schema",
   components: componentCatalog,
   actions: actionCatalog,
@@ -766,6 +893,8 @@ export function createElement(type: ComponentType, id: string): SpecElement {
       return { id, type, props: { columns: 2, gap: 16 }, children: [] };
     case "Card":
       return { id, type, props: { title: "卡片" }, children: [] };
+    case "Split":
+      return { id, type, props: { direction: "vertical", ratio: 50 }, children: [] };
     case "Dialog":
       return { id, type, props: { title: "弹窗", width: 720 }, children: [] };
     case "Tabs":
@@ -898,6 +1027,12 @@ const parsedSample = SpecSchema.safeParse({
       ...createElement("Stack", "stack"),
       children: ["heading", "button", "searchbar", "table"],
     },
+    split: {
+      ...createElement("Split", "split"),
+      children: ["splitfirst", "splitsecond"],
+    },
+    splitfirst: createElement("Column", "splitfirst"),
+    splitsecond: createElement("Column", "splitsecond"),
   },
   root: "stack",
 });
@@ -906,7 +1041,7 @@ if (!parsedSample.success) {
   throw new Error("组件默认值不符合 Spec");
 }
 
-export const layoutTypes = ["Stack", "Row", "Column", "Grid", "Card", "Dialog", "Tabs", "Tab", "Service", "Toolbar"] as const;
+export const layoutTypes = ["Stack", "Row", "Column", "Grid", "Card", "Split", "Dialog", "Tabs", "Tab", "Service", "Toolbar"] as const;
 
 export const containerTypes = [...layoutTypes, "Table", "TreeTable"] as const;
 
@@ -927,6 +1062,10 @@ export function readChildren(element: SpecElement | null | undefined) {
     return null;
   }
   return element.children;
+}
+
+export function specHasSplit(spec: Spec) {
+  return Object.values(spec.elements).some((element) => element.type === "Split");
 }
 
 export function canPlace(parent: SpecElement, childType: ComponentType) {

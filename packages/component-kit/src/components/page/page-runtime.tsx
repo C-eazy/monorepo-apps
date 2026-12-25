@@ -4,6 +4,7 @@ import { DialogProvider, useDialogs } from "./dialog-state";
 import { FormProvider, useForms } from "./form-state";
 import { TableProvider, useTables } from "./table-state";
 import { PageStateProvider, SourceRegistry, usePageStateStore, useSourceRegistry } from "./page-data";
+import { ParentLinkProvider } from "./parent-link-state";
 import { executeFlow, flowIsRunnable, type FlowRegistry } from "./run-flow";
 
 type EventRunner = {
@@ -80,14 +81,24 @@ function EventRunnerBridge({ spec, children }: { spec: Spec; children: ReactNode
   return <EventRunnerContext.Provider value={runner}>{children}</EventRunnerContext.Provider>;
 }
 
-export function PageRuntime({ spec, children }: { spec: Spec; children: ReactNode }) {
+export function PageRuntime({
+  spec,
+  children,
+  design = false,
+}: {
+  spec: Spec;
+  children: ReactNode;
+  design?: boolean;
+}) {
   return (
     <SourceRegistry>
       <PageStateProvider state={spec.state}>
         <DialogProvider>
           <FormProvider>
             <TableProvider>
-              <EventRunnerBridge spec={spec}>{children}</EventRunnerBridge>
+              <ParentLinkProvider spec={spec} design={design}>
+                <EventRunnerBridge spec={spec}>{children}</EventRunnerBridge>
+              </ParentLinkProvider>
             </TableProvider>
           </FormProvider>
         </DialogProvider>

@@ -26,10 +26,12 @@ import { templateCategories } from "../pages/template-labels";
 import { PublishPageDialog } from "../pages/PublishPageDialog";
 import { VersionHistory } from "../pages/VersionHistory";
 import { createCollisionDetection, readDrag, readDrop, type DragPayload } from "../spec/dnd";
-import { containsElement, insertionPoint, parentKeyOf, relocateElement, removeElement } from "../spec/page-state";
+import { containsElement, insertionPoint, isSplitPane, parentKeyOf, relocateElement, removeElement } from "../spec/page-state";
+import { copyFragment, isStudioFragment, pasteFragment, type StudioFragment } from "../spec/fragment";
 import { StudioSourceContext } from "../spec/source-context";
 import { Canvas } from "./Canvas";
 import { writeDraft, type DraftKind } from "./draft-store";
+import { hasTextSelection, isEditingText, isModKey, useEditorHistory } from "./history";
 import { Inspector } from "./Inspector";
 import { materialLabel, MaterialIcon } from "./materials";
 import { Palette } from "./Palette";
@@ -115,6 +117,25 @@ function StudioEditor({
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
   const crumbs = ancestry(spec, selectedId);
+  const history = useEditorHistory();
+  const clipboard = useRef<StudioFragment | null>(null);
+
+  const snapshot = () => ({ spec, slots, selectedId });
+
+  const applySnapshot = (next: { spec: Spec; slots?: TemplateSlot[]; selectedId: string | null }) => {
+    setSpec(next.spec);
+    setSlots(next.slots);
+    setSelectedId(next.selectedId);
+  };
+
+  const commitSpec = (next: Spec, nextSelected = selectedId, coalesce = false) => {
+    if (next === spec) {
+      return;
+    }
+    history.record(snapshot(), coalesce);
+    setSpec(next);
+    setSelectedId(nextSelected);
+  };
 
   const addComponent = (type: ComponentType) => {
     const target = insertionPoint(spec, selectedId);
@@ -122,8 +143,7 @@ function StudioEditor({
     if (!placed.id) {
       return;
     }
-    setSpec(placed.spec);
-    setSelectedId(placed.id);
+    commitSpec(placed.spec, placed.id);
   };
 
   const remove = (id: string) => {
@@ -131,29 +151,149 @@ function StudioEditor({
       return;
     }
     const next = removeElement(spec, id);
-    setSpec(next);
-    if (selectedId && containsElement(spec, id, selectedId)) {
-      setSelectedId(spec.root);
+    if (next === spec) {
+      return;
+    }
+    const nextSelected = selectedId && containsElement(spec, id, selectedId) ? spec.root : selectedId;
+    commitSpec(next, nextSelected);
+  };
+
+  const copySelected = async () => {
+    if (!selectedId) {
+      return false;
+    }
+    const fragment = copyFragment(spec, selectedId);
+    if (!fragment) {
+      setNotice("页面不能复制");
+      return false;
+    }
+    clipboard.current = fragment;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(fragment));
+    } catch {
+      // 系统剪贴板不可用时仍保留编辑器内的复制结果。
+    }
+    setNotice("已复制");
+    return true;
+  };
+
+  const readClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const parsed = JSON.parse(text) as unknown;
+      if (isStudioFragment(parsed)) {
+        clipboard.current = parsed;
+        return parsed;
+      }
+    } catch {
+      // 读不到系统剪贴板时用编辑器内的复制结果。
+    }
+    return clipboard.current;
+  };
+
+  const pasteClipboard = async () => {
+    const fragment = await readClipboard();
+    if (!fragment) {
+      return;
+    }
+    const pasted = pasteFragment(spec, selectedId, fragment);
+    if (!pasted.id) {
+      setNotice("这里放不下复制的组件");
+      return;
+    }
+    commitSpec(pasted.spec, pasted.id);
+    setNotice("已粘贴");
+  };
+
+  const cutSelected = async () => {
+    if (!selectedId || selectedId === spec.root || isSplitPane(spec, selectedId)) {
+      return;
+    }
+    const copied = await copySelected();
+    if (copied) {
+      remove(selectedId);
+    }
+  };
+
+  const undo = () => {
+    const previous = history.undo(snapshot());
+    if (previous) {
+      applySnapshot(previous);
+    }
+  };
+
+  const redo = () => {
+    const next = history.redo(snapshot());
+    if (next) {
+      applySnapshot(next);
     }
   };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Delete") {
+      if (document.querySelector("[data-studio-flow]")) {
         return;
       }
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        target.closest("input, textarea, select, [contenteditable='true']")
-      ) {
+      if (isEditingText(event) || hasTextSelection()) {
         return;
       }
-      if (!selectedId || selectedId === spec.root) {
+      if (event.key === "Delete") {
+        if (!selectedId || selectedId === spec.root) {
+          return;
+        }
+        event.preventDefault();
+        remove(selectedId);
         return;
       }
-      event.preventDefault();
-      remove(selectedId);
+      if (!isModKey(event)) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "z" && event.shiftKey) {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (key === "z") {
+        event.preventDefault();
+        undo();
+        return;
+      }
+      if (key === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (key === "c") {
+        event.preventDefault();
+        void copySelected();
+        return;
+      }
+      if (key === "v") {
+        event.preventDefault();
+        void pasteClipboard();
+        return;
+      }
+      if (key === "x") {
+        event.preventDefault();
+        void cutSelected();
+        return;
+      }
+      if (key === "d") {
+        event.preventDefault();
+        void copySelected().then((copied) => {
+          if (copied) {
+            void pasteClipboard();
+          }
+        });
+        return;
+      }
+      if (key === "s") {
+        event.preventDefault();
+        if (busy === "" && dirty) {
+          void save();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -179,6 +319,7 @@ function StudioEditor({
   };
 
   const remember = (record: EditorMeta) => {
+    history.reset();
     setSpec(record.schema);
     setSlots(record.slots);
     setMeta(record);
@@ -284,8 +425,7 @@ function StudioEditor({
     if (drag.kind === "palette") {
       const placed = placeMaterial(spec, drop.parentId, index, drag.type);
       if (placed.id) {
-        setSpec(placed.spec);
-        setSelectedId(placed.id);
+        commitSpec(placed.spec, placed.id);
       }
       return;
     }
@@ -296,7 +436,10 @@ function StudioEditor({
     ) {
       return;
     }
-    setSpec(relocateElement(spec, drag.id, drop.parentId, index));
+    const moved = relocateElement(spec, drag.id, drop.parentId, index);
+    if (moved !== spec) {
+      commitSpec(moved);
+    }
   };
 
   return (
@@ -359,10 +502,17 @@ function StudioEditor({
         <Inspector
           spec={spec}
           selectedId={selectedId}
-          onChange={(next) => setSpec(next)}
+          onChange={(next) => commitSpec(next, selectedId, true)}
           onRemove={remove}
           slots={liveSlots(spec, slots)}
-          onSlotsChange={kind === "template" ? setSlots : undefined}
+          onSlotsChange={
+            kind === "template"
+              ? (next) => {
+                  history.record(snapshot(), true);
+                  setSlots(next);
+                }
+              : undefined
+          }
         />
       </div>
       </StudioSourceContext.Provider>

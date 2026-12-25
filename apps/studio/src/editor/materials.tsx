@@ -6,6 +6,7 @@ export const materialLabel: Record<ComponentType, string> = {
   Column: "纵向",
   Grid: "栅格",
   Card: "卡片",
+  Split: "分栏",
   Dialog: "弹窗",
   Tabs: "页签",
   Tab: "页签页",
@@ -76,6 +77,13 @@ export function MaterialIcon({
         <svg {...props}>
           <rect x="4" y="4" width="16" height="16" rx="2" />
           <path d="M4 9h16" />
+        </svg>
+      );
+    case "Split":
+      return (
+        <svg {...props}>
+          <rect x="4" y="3" width="16" height="18" rx="1" />
+          <path d="M4 12h16" />
         </svg>
       );
     case "Dialog":

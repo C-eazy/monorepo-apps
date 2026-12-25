@@ -22,6 +22,8 @@ import { Button, Checkbox, Empty, Flex, Pagination, Popover, Select, Spin, Typog
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createCanvasTableTheme } from "./canvas-table-theme";
 import { usePageDataContext, usePageState } from "../page/page-data";
+import { useSplitPaneFill } from "../layout/Layout";
+import { useParentLink } from "../page/parent-link-context";
 import { createCustomMergeCell, leafColumns, mapColumns, parseCellNumber, summaryFieldValue, withSummary } from "./canvas-table-columns";
 import { cellWidget } from "./cell-widgets";
 import {
@@ -240,6 +242,7 @@ export function Table({
   page: pageProp,
   pageSize: pageSizeProp,
   loading = false,
+  filled,
   onPageChange,
   onRefresh,
   onSortChange,
@@ -266,6 +269,7 @@ export function Table({
   page?: number;
   pageSize?: number;
   loading?: boolean;
+  filled?: boolean;
   onPageChange?: (page: number, pageSize: number) => void;
   onRefresh?: () => void | Promise<unknown>;
   onSortChange?: (field: string, order: "asc" | "desc" | "normal") => void;
@@ -284,6 +288,9 @@ export function Table({
   const data = usePageDataContext();
   const state = usePageState();
   const tables = useTables();
+  const parentLink = useParentLink();
+  const parentLinkRef = useRef(parentLink);
+  parentLinkRef.current = parentLink;
   const feedback = useFeedback();
   const resolvedRowKey = tableRowKey(rowKey ?? props.rowKey);
   const resolvedChildrenKey = childrenKey?.trim() || "children";
@@ -306,6 +313,16 @@ export function Table({
   useEffect(() => {
     setInnerRecords(cloneTableRecords(records));
   }, [recordsKey]);
+  useEffect(() => {
+    if (!id || !parentLinkRef.current) {
+      return;
+    }
+    parentLinkRef.current.report(id, {
+      records: innerRecords,
+      filled: filled ?? (records !== undefined && !loading),
+      loading: Boolean(loading),
+    });
+  }, [filled, id, innerRecords, loading, records]);
   useEffect(() => {
     if (appliedRecordsKeyRef.current === recordsKey) {
       return;
@@ -343,6 +360,7 @@ export function Table({
     () => ({ state, records: innerRecords, total: total ?? innerRecords.length, query: data.query, source: data.source }),
     [data.query, data.source, innerRecords, state, total],
   );
+  const currentRow = id && parentLink?.isParent(id) ? parentLink.currentRow(id) : undefined;
   const [contextRow, setContextRow] = useState<Record<string, unknown> | undefined>();
   const [dialogPatch, setDialogPatch] = useState<Record<string, unknown> | null>(null);
   const inlineEdit = props.inlineEdit !== false;
@@ -356,8 +374,11 @@ export function Table({
       dirtyEpoch,
       isDirtyCell: (record: Record<string, unknown> | undefined, field: string) =>
         isDirtyCell(record, field, baselineRef.current, resolvedRowKey, resolvedChildrenKey),
+      isCurrentRow: currentRow
+        ? (record: Record<string, unknown> | undefined) => Boolean(record && sameSelectedRecord(record, currentRow, resolvedRowKey))
+        : undefined,
     }),
-    [contextRow, dirtyEpoch, formatterPage, inlineEdit, innerRecords, resolvedChildrenKey, resolvedRowKey],
+    [contextRow, currentRow, dirtyEpoch, formatterPage, inlineEdit, innerRecords, resolvedChildrenKey, resolvedRowKey],
   );
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -380,11 +401,14 @@ export function Table({
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [fullHeight, setFullHeight] = useState(0);
+  const [paneHeight, setPaneHeight] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const exportWait = useRef<{ resolve: (value: { count: number }) => void } | null>(null);
   const tableRef = useRef<ListTableInstance | null>(null);
-  const height = fullscreen ? fullHeight : (props.height ?? 320);
+  const paneBodyRef = useRef<HTMLDivElement | null>(null);
+  const paneFill = useSplitPaneFill();
+  const height = fullscreen ? fullHeight : paneFill && paneHeight > 0 ? paneHeight : (props.height ?? 320);
   const filterPlugin = useMemo(
     () =>
       new FilterPlugin({
@@ -456,6 +480,20 @@ export function Table({
       window.removeEventListener("keydown", onKey);
     };
   }, [fullscreen]);
+  useEffect(() => {
+    if (!paneFill || fullscreen) {
+      return;
+    }
+    const node = paneBodyRef.current;
+    if (!node) {
+      return;
+    }
+    const update = () => setPaneHeight(Math.max(160, Math.floor(node.clientHeight)));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [fullscreen, paneFill]);
   const columns = useMemo(() => {
     const apply = (column: (typeof props.columns)[number]): (typeof props.columns)[number] => {
       if (column.children?.length) {
@@ -610,8 +648,14 @@ export function Table({
       setRefreshing(false);
     }
   };
+  const parentPatch = (patch?: Record<string, unknown>) => {
+    if (!id || !parentLinkRef.current?.isChild(id)) {
+      return patch;
+    }
+    return { ...(patch ?? {}), ...parentLinkRef.current.requireParentQuery(id) };
+  };
   const insertNewRow = (patch?: Record<string, unknown>) => {
-    const row = createTableRow(propsRef.current.columns, patch);
+    const row = createTableRow(propsRef.current.columns, parentPatch(patch));
     const live = dataRef.current.live().records;
     markLocalMutation();
     selectRow(row);
@@ -660,11 +704,24 @@ export function Table({
         return { ...target, ...patch };
       },
       addRow: (patch) => {
+        const next = parentPatch(patch);
         if (propsRef.current.inlineEdit === false) {
-          setDialogPatch(patch ?? {});
-          return { pending: true, ...(patch ?? {}) };
+          setDialogPatch(next ?? {});
+          return { pending: true, ...(next ?? {}) };
         }
-        return insertNewRow(patch);
+        return insertNewRow(next);
+      },
+      hasDirty: () => {
+        const fields = leafColumns(propsRef.current.columns).map((column) => column.dataIndex);
+        return (
+          collectDirtyRows(
+            recordsRef.current,
+            baselineRef.current,
+            fields,
+            resolvedRowKey,
+            resolvedChildrenKey,
+          ).length > 0
+        );
       },
       removeRows: async () => {
         const selected = selectedRef.current;
@@ -898,7 +955,16 @@ export function Table({
               background: "#fff",
               boxShadow: "0 8px 32px rgba(0, 0, 0, 0.16)",
             }
-          : { width: "100%" }
+          : paneFill
+            ? {
+                width: "100%",
+                flex: 1,
+                minHeight: 0,
+                height: "100%",
+                display: "flex",
+                flexDirection: "column",
+              }
+            : { width: "100%" }
       }
     >
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
@@ -976,7 +1042,14 @@ export function Table({
           />
         </div>
       </div>
-      <div style={{ position: "relative", height }}>
+      <div
+        ref={paneBodyRef}
+        style={
+          paneFill && !fullscreen
+            ? { position: "relative", flex: 1, minHeight: 0, height }
+            : { position: "relative", height }
+        }
+      >
         <ListTable
           key={refreshKey}
           option={option}
@@ -1095,6 +1168,9 @@ export function Table({
             if (cell) {
               if (cell.record) {
                 setContextRow(cell.record);
+                if (id && parentLink?.isParent(id)) {
+                  void parentLink.selectRow(id, cell.record);
+                }
               }
               onCellClick?.(cell);
             }

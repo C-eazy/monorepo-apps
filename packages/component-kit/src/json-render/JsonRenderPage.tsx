@@ -1,7 +1,8 @@
-import { SpecSchema, type Spec } from "@ai-admin/page-schema";
+import { SpecSchema, specHasSplit, type Spec } from "@ai-admin/page-schema";
 import { JSONUIProvider, Renderer, type ComponentRenderProps } from "@json-render/react";
 import { Alert, Spin } from "antd";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PageFillProvider } from "../components/layout/Layout";
 import { PageDataProvider, usePageDataContext } from "../components/page/page-data";
 import { PageRuntime, useEventRunner } from "../components/page/page-runtime";
 import { JsonRenderPageContext } from "./context";
@@ -51,6 +52,7 @@ export function JsonRenderPage({ spec }: { spec: Spec }) {
   const parsed = useMemo(() => SpecSchema.safeParse(spec), [spec]);
   const pageSpec = parsed.success ? parsed.data : null;
   const renderSpec = useMemo(() => (pageSpec ? toJsonRenderSpec(pageSpec) : null), [pageSpec]);
+  const fill = pageSpec ? specHasSplit(pageSpec) : false;
 
   if (!pageSpec || !renderSpec) {
     return <Alert type="error" message="页面规格无效，无法渲染" />;
@@ -58,15 +60,22 @@ export function JsonRenderPage({ spec }: { spec: Spec }) {
 
   return (
     <JsonRenderPageContext.Provider value={{ spec: pageSpec, renderSpec }}>
-      <PageRuntime spec={pageSpec}>
-        <PageDataProvider id="page" source={pageSpec.source}>
-          <PageLoadGate rootId={pageSpec.root}>
-            <JSONUIProvider registry={registry} initialState={pageSpec.state ?? {}}>
-              <Renderer spec={renderSpec} registry={registry} fallback={UnknownNode} />
-            </JSONUIProvider>
-          </PageLoadGate>
-        </PageDataProvider>
-      </PageRuntime>
+      <PageFillProvider fill={fill}>
+        <div
+          className={fill ? "page-fill" : undefined}
+          style={fill ? { height: "100%", minHeight: 0, flex: 1, display: "flex", flexDirection: "column" } : undefined}
+        >
+          <PageRuntime spec={pageSpec}>
+            <PageDataProvider id="page" source={pageSpec.source}>
+              <PageLoadGate rootId={pageSpec.root}>
+                <JSONUIProvider registry={registry} initialState={pageSpec.state ?? {}}>
+                  <Renderer spec={renderSpec} registry={registry} fallback={UnknownNode} />
+                </JSONUIProvider>
+              </PageLoadGate>
+            </PageDataProvider>
+          </PageRuntime>
+        </div>
+      </PageFillProvider>
     </JsonRenderPageContext.Provider>
   );
 }

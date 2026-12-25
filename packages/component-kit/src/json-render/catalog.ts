@@ -3,6 +3,7 @@ import { schema } from "@json-render/react/schema";
 import {
   ButtonPropsSchema,
   CardPropsSchema,
+  SplitPropsSchema,
   DialogPropsSchema,
   FlowPropsSchema,
   FormPropsSchema,
@@ -48,6 +49,11 @@ export const catalog = defineCatalog(schema, {
       props: CardPropsSchema.extend(nodeId),
       slots: ["default"],
       description: "卡片容器。title 是卡片标题，内部可放其他组件。",
+    },
+    Split: {
+      props: SplitPropsSchema.extend(nodeId),
+      slots: ["default"],
+      description: "双面板分栏。direction 为 vertical 时上下分栏，horizontal 时左右分栏。ratio 是第一块占比。",
     },
     Dialog: {
       props: DialogPropsSchema.extend(nodeId),

@@ -230,7 +230,7 @@ state 是页面共享变量，按名称存成对象，例如 { "overview": {}, "
 2. 必须根据用户需求选择组件，
    并查询对应组件详情。
 
-3. 根节点是 Stack。需要横排用 Row，竖排用 Column，多列用 Grid，分组用 Card。一块区域单独接接口时用 Service。标题用 Heading，搜索用 SearchBar，列表用 Table，操作用 Button。Toolbar 只能放在 Table 或 TreeTable 里，显示在标题行左侧，子节点只能是 Button。
+3. 根节点是 Stack。需要横排用 Row，竖排用 Column，多列用 Grid，分组用 Card，上下或左右两块面板用 Split。一块区域单独接接口时用 Service。标题用 Heading，搜索用 SearchBar，列表用 Table，操作用 Button。Toolbar 只能放在 Table 或 TreeTable 里，显示在标题行左侧，子节点只能是 Button。Split 必须正好两个子节点，通常是两个 Column，不能放进工具栏或表格。
 
 4. 如果用户要求搜索功能，必须生成 SearchBar。
 
@@ -238,9 +238,11 @@ state 是页面共享变量，按名称存成对象，例如 { "overview": {}, "
 
 6. 如果用户要求新增、删除、导入、导出、保存，把对应 Button 放进表格的 Toolbar。action 分别用 add、remove、import、export、save。新增用 variant primary，其余用 default。未绑点击事件时，这些 action 会走表格默认行为，接口配在表格 apis 上，不配在按钮上。特殊逻辑再给按钮绑点击事件，绑定后只跑自定义流程。其他操作按钮仍要生成，并按需要绑事件。
 
-7. 不允许遗漏用户明确要求的组件。
+7. 如果用户要求上下主从表、父子表，或一张表按另一张表当前行过滤，父表和每张子表都要生成。上下主从表用 Split，direction 为 vertical，上面板放父表搜索和父表，下面板放子表。子表写 parentLink.table 为父表 id，parentLink.filters 写子表参数 param 和父表字段 field。一张父表可以带多张子表；多张子表分开放进下面板 Tabs 的不同页签，每个页签里的搜索栏和子表放进同一个 Service。不要用页面加载事件去读父表行再查子表。
 
-8. 最终只输出符合 Spec 的对象。
+8. 不允许遗漏用户明确要求的组件。
+
+9. 最终只输出符合 Spec 的对象。
 `,
   model: "siliconflow-cn/deepseek-ai/DeepSeek-V3.2",
   tools: {

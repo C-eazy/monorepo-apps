@@ -4,6 +4,7 @@ import {
   type JsonSchema,
   type Spec,
   type SpecElement,
+  type ParentLink,
   type TableApis,
   type TableProps,
   type TreeTableProps,
@@ -11,9 +12,10 @@ import {
 } from "@ai-admin/page-schema";
 import { useState, type ReactNode } from "react";
 import type { TemplateSlot } from "../api/templates";
-import { insertElement, parentKeyOf, removeElement, replaceProps } from "../spec/page-state";
+import { insertElement, isSplitPane, parentKeyOf, removeElement, replaceProps } from "../spec/page-state";
 import { EventsPanel } from "./events/EventsPanel";
 import { PageSourceForm } from "./forms/PageSourceForm";
+import { ParentLinkForm } from "./forms/ParentLinkForm";
 import { PropsForm } from "./forms/PropsForm";
 import { StateForm } from "./forms/StateForm";
 import { WriteSourceForm } from "./forms/WriteSourceForm";
@@ -24,6 +26,7 @@ const eventKeys = new Set<string>();
 
 const appearanceKeys = new Set([
   "direction",
+  "ratio",
   "align",
   "gap",
   "size",
@@ -74,7 +77,7 @@ export function Inspector({
     return appearanceKeys.has(key);
   });
   const events = keys.filter((key) => eventKeys.has(key));
-  const propsKeys = keys.filter((key) => key !== "source" && key !== "apis" && !appearance.includes(key) && !events.includes(key));
+  const propsKeys = keys.filter((key) => key !== "source" && key !== "apis" && key !== "parentLink" && !appearance.includes(key) && !events.includes(key));
   const panels = [
     ["props", "属性"],
     ["appearance", "外观"],
@@ -223,6 +226,20 @@ function InspectorBody({
               value={selected.props.apis}
               onChange={(apis) => writeProps({ ...selected.props, apis: compactTableApis(apis) })}
             />
+            <ParentLinkForm
+              spec={spec}
+              tableId={selectedId}
+              value={selected.props.parentLink}
+              onChange={(parentLink: ParentLink | undefined) => {
+                const next = { ...selected.props };
+                if (parentLink) {
+                  next.parentLink = parentLink;
+                } else {
+                  delete next.parentLink;
+                }
+                writeProps(next);
+              }}
+            />
           </div>
         </PanelSection>
       ) : null}
@@ -278,7 +295,7 @@ function InspectorBody({
           <SlotMark element={selected} slots={slots} onChange={onSlotsChange} />
         </PanelSection>
       ) : null}
-      {selectedId !== spec.root ? (
+      {selectedId !== spec.root && !isSplitPane(spec, selectedId) ? (
         <button type="button" className="mx-3 my-3 text-xs text-[#cf1322]" onClick={() => onRemove(selectedId)}>
           删除组件
         </button>

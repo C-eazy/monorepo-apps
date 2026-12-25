@@ -8,9 +8,12 @@ import {
   Heading,
   Row,
   SearchBar,
+  Split,
+  SplitDesignProvider,
   Stack,
   Tab,
   Tabs,
+  useSplitPaneFill,
   PageDataProvider,
   PageForm,
   PageRuntime,
@@ -26,7 +29,8 @@ import {
   Toolbar,
   usePageDataContext,
 } from "@ai-admin/component-kit";
-import { readChildren, type Spec, type SpecElement } from "@ai-admin/page-schema";
+import { readChildren, specHasSplit, type Spec, type SpecElement } from "@ai-admin/page-schema";
+import { isSplitPane } from "../spec/page-state";
 import { useEffect, useState, type ReactNode } from "react";
 import { MaterialIcon, materialLabel } from "./materials";
 
@@ -78,14 +82,16 @@ export function Canvas({
         </button>
       </div>
       {specOpen ? <SpecDialog spec={spec} onClose={() => setSpecOpen(false)} /> : null}
-      <PageRuntime spec={spec}>
+      <PageRuntime spec={spec} design>
         <PageDataProvider id="page" source={spec.source}>
-          <CanvasSheet
-            spec={spec}
-            selectedId={selectedId}
-            onSelect={onSelect}
-            onRemove={onRemove}
-          />
+          <SplitDesignProvider design>
+            <CanvasSheet
+              spec={spec}
+              selectedId={selectedId}
+              onSelect={onSelect}
+              onRemove={onRemove}
+            />
+          </SplitDesignProvider>
         </PageDataProvider>
       </PageRuntime>
     </main>
@@ -122,7 +128,7 @@ function CanvasSheet({
         onClick={() => onSelect(spec.root)}
         className={`relative mx-auto min-h-[680px] w-full min-w-[760px] max-w-[920px] rounded-lg border border-[#ececec] bg-white p-8 shadow-[0_8px_30px_rgba(0,0,0,0.06)] ${
           highlighted ? "bg-[#f0f7ff]" : ""
-        }`}
+        } ${specHasSplit(spec) ? "flex flex-col" : ""}`}
       >
         {selectedId === spec.root ? (
           <span className="absolute -top-2.5 left-4 z-10 rounded bg-[#1677ff] px-1.5 py-0.5 text-[11px] leading-none text-white">
@@ -199,7 +205,7 @@ function CanvasNode({
   const drag = useDraggable({
     id: `node:${id}`,
     data: element ? { kind: "node", id, type: element.type } : undefined,
-    disabled: !element,
+    disabled: !element || spec.elements[parentId]?.type === "Split",
   });
 
   if (!element) {
@@ -209,6 +215,7 @@ function CanvasNode({
   const selected = selectedId === id;
   const parent = spec.elements[parentId] ?? null;
   const fill = fillsWidth(element, parent);
+  const pane = parent?.type === "Split";
   const overBefore = over?.id === beforeId;
   const overInto = over?.id === intoId;
   const isTable = element.type === "Table" || element.type === "TreeTable";
@@ -227,7 +234,7 @@ function CanvasNode({
       }}
       className={`canvas-node relative rounded-md ${fill ? "w-full" : "w-fit max-w-full"} ${
         selected ? "z-10" : ""
-      }`}
+      } ${pane ? "flex h-full min-h-0 flex-col" : ""}`}
       style={{ opacity: drag.isDragging ? 0.35 : 1 }}
     >
       {overBefore ? (
@@ -249,7 +256,7 @@ function CanvasNode({
           <MaterialIcon type={element.type} size={12} />
           <span>{materialLabel[element.type]}</span>
         </div>
-        {selected ? (
+        {selected && !isSplitPane(spec, id) ? (
           <button
             type="button"
             className="text-[#8c8c8c] hover:text-[#cf1322]"
@@ -266,7 +273,7 @@ function CanvasNode({
       {isTable && childIds ? (
         <div
           ref={into.setNodeRef}
-          className={`rounded-md ${overInto ? "ring-2 ring-[#1677ff]" : ""}`}
+          className={`rounded-md ${overInto ? "ring-2 ring-[#1677ff]" : ""} ${pane ? "min-h-0 flex-1" : ""}`}
         >
           {element.type === "Table" ? (
             <PageDataProvider id={element.id} source={element.props.source} role="table">
@@ -295,7 +302,7 @@ function CanvasNode({
               : selected
                 ? "border-[#91caff]"
                 : "border-[#e5e5e5]"
-          } ${childIds.length === 0 ? "min-h-16" : ""}`}
+          } ${childIds.length === 0 ? "min-h-16" : ""} ${pane || element.type === "Split" ? "flex min-h-0 flex-1 flex-col" : ""}`}
         >
           {element.type === "Tabs" ? (
             <>
@@ -394,8 +401,9 @@ function TableLeaf({
 }) {
   const data = usePageDataContext();
   const runner = useEventRunner();
+  const paneFill = useSplitPaneFill();
   return (
-    <div>
+    <div className={paneFill ? "flex min-h-0 flex-1 flex-col" : undefined}>
       {data.error ? <p className="mb-2 text-xs text-[#cf1322]">{data.error}</p> : null}
       <Table
         id={id}
@@ -403,6 +411,7 @@ function TableLeaf({
         records={data.active || data.filled ? data.records : []}
         total={data.active || data.filled ? data.total : undefined}
         loading={data.loading}
+        filled={data.filled}
         toolbar={toolbar}
         onPageChange={data.active ? data.changePage : undefined}
         onRefresh={data.active ? () => void data.reload() : undefined}
@@ -434,8 +443,9 @@ function TreeTableLeaf({
   const runner = useEventRunner();
   const sourceRecords = data.active || data.filled ? data.records : sampleTreeRecords;
   const records = nestTreeRecords(sourceRecords, props);
+  const paneFill = useSplitPaneFill();
   return (
-    <div>
+    <div className={paneFill ? "flex min-h-0 flex-1 flex-col" : undefined}>
       {data.error ? <p className="mb-2 text-xs text-[#cf1322]">{data.error}</p> : null}
       <Table
         id={id}
@@ -447,6 +457,7 @@ function TreeTableLeaf({
         records={records}
         total={records.length}
         loading={data.loading}
+        filled={data.filled}
         toolbar={toolbar}
         onRefresh={data.active ? () => void data.reload() : undefined}
         onCellClick={(cell) => {
@@ -495,6 +506,8 @@ function LayoutBody({
       return <Grid props={element.props}>{children}</Grid>;
     case "Card":
       return <Card props={element.props}>{children}</Card>;
+    case "Split":
+      return <Split props={element.props}>{children}</Split>;
     case "Dialog":
       return (
         <Dialog id={element.id} props={element.props} design>
@@ -506,7 +519,7 @@ function LayoutBody({
     case "Service":
       return (
         <PageDataProvider id={element.id} source={element.props}>
-          <div className="flex flex-col gap-3">{children}</div>
+          <CanvasServiceBody>{children}</CanvasServiceBody>
         </PageDataProvider>
       );
     case "Toolbar":
@@ -514,6 +527,13 @@ function LayoutBody({
     default:
       return <>{children}</>;
   }
+}
+
+function CanvasServiceBody({ children }: { children: ReactNode }) {
+  const paneFill = useSplitPaneFill();
+  return (
+    <div className={`flex flex-col gap-3 ${paneFill ? "min-h-0 flex-1" : ""}`}>{children}</div>
+  );
 }
 
 function Leaf({ element }: { spec: Spec; element: SpecElement }) {

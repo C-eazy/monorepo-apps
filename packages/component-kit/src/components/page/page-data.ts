@@ -1,6 +1,7 @@
-import type { PageSource } from "@ai-admin/page-schema";
+import { mergeParentQuery, stripParentQuery, type PageSource } from "@ai-admin/page-schema";
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { findList, readPath } from "../select/remote-options";
+import { useParentLink } from "./parent-link-context";
 
 function cleanQuery(query: Record<string, unknown>) {
   const next: Record<string, unknown> = {};
@@ -189,7 +190,13 @@ function applyPath(state: Record<string, unknown>, path: string, value: unknown)
   return next;
 }
 
-export function usePageData(source: PageSource | undefined, shape: PageDataShape = "list", listMode: ListMode = "page") {
+export function usePageData(
+  source: PageSource | undefined,
+  shape: PageDataShape = "list",
+  listMode: ListMode = "page",
+  options?: { manual?: boolean },
+) {
+  const manual = options?.manual === true;
   const [query, setQuery] = useState<Record<string, unknown>>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -212,11 +219,13 @@ export function usePageData(source: PageSource | undefined, shape: PageDataShape
   const recordsRef = useRef(records);
   const totalRef = useRef(total);
   const queryRef = useRef(query);
+  const pageRef = useRef(page);
   const pageSizeRef = useRef(pageSize);
   dataRef.current = data;
   recordsRef.current = records;
   totalRef.current = total;
   queryRef.current = query;
+  pageRef.current = page;
   pageSizeRef.current = pageSize;
 
   const remember = (
@@ -238,6 +247,18 @@ export function usePageData(source: PageSource | undefined, shape: PageDataShape
   };
 
   useEffect(() => {
+    if (manual) {
+      if (!filledRef.current) {
+        filledRef.current = true;
+        setFilled(true);
+        setData(undefined);
+        setRecords([]);
+        setTotal(0);
+        setLoading(false);
+        setError("");
+      }
+      return;
+    }
     if (!url || !source) {
       if (!filledRef.current) {
         setData(undefined);
@@ -271,6 +292,8 @@ export function usePageData(source: PageSource | undefined, shape: PageDataShape
         dataRef.current = result.data;
         recordsRef.current = result.records;
         totalRef.current = nextTotal;
+        filledRef.current = true;
+        setFilled(true);
         setData(result.data);
         setRecords(result.records);
         setTotal(nextTotal);
@@ -289,7 +312,7 @@ export function usePageData(source: PageSource | undefined, shape: PageDataShape
     return () => {
       cancelled = true;
     };
-  }, [dataKey, listKey, listMode, method, page, pageSize, queryKey, shape, source, totalKey, url]);
+  }, [dataKey, listKey, listMode, manual, method, page, pageSize, queryKey, shape, source, totalKey, url]);
 
   return {
     active: Boolean(url),
@@ -314,6 +337,36 @@ export function usePageData(source: PageSource | undefined, shape: PageDataShape
     changePage: (nextPage: number, nextPageSize: number) => {
       setPage(nextPage);
       setPageSize(nextPageSize);
+      pageRef.current = nextPage;
+      pageSizeRef.current = nextPageSize;
+      if (!manual || !source?.url?.trim()) {
+        return;
+      }
+      const next = queryRef.current;
+      const token = ++requestId.current;
+      setLoading(true);
+      setError("");
+      const request = listMode === "all"
+        ? loadAllRecords(source, next)
+        : loadPageData(source, { ...next, page: nextPage, pageSize: nextPageSize }, shape);
+      void request
+        .then((result) => {
+          if (requestId.current !== token) {
+            return;
+          }
+          skipRef.current = JSON.stringify(
+            listMode === "all" ? { query: next } : { query: next, page: nextPage, pageSize: nextPageSize },
+          );
+          setLoading(false);
+          remember(result.records, result.total ?? result.records.length, next, result.data);
+        })
+        .catch((reason: unknown) => {
+          if (requestId.current !== token) {
+            return;
+          }
+          setLoading(false);
+          setError(reason instanceof Error ? reason.message : "请求失败");
+        });
     },
     reload: async (nextQuery?: Record<string, unknown>) => {
       if (!source?.url?.trim()) {
@@ -476,10 +529,14 @@ export function PageDataProvider({
   children: ReactNode;
 }) {
   const parent = useContext(PageDataContext);
-  const data = usePageData(source, role === "table" ? "list" : "object", role === "table" ? listMode : "page");
+  const parentLink = useParentLink();
+  const manual = role === "table" && Boolean(parentLink?.isChild(id));
+  const data = usePageData(source, role === "table" ? "list" : "object", role === "table" ? listMode : "page", { manual });
   const registry = useSourceRegistry();
   const dataRef = useRef(data);
   dataRef.current = data;
+  const parentLinkRef = useRef(parentLink);
+  parentLinkRef.current = parentLink;
   const scopeId = role === "table" ? parent.sourceId : id;
   useEffect(() => {
     if (!registry) {
@@ -490,15 +547,28 @@ export function PageDataProvider({
       role,
       scopeId,
       reload: async (query) => {
-        const result = await dataRef.current.reload(query);
+        const result = await reloadLinked(query);
         return { ...dataRef.current.live(), ...result, id, source };
       },
       write: (patch) => dataRef.current.write(patch),
       snapshot: () => ({ id, source, ...dataRef.current.live() }),
       setError: (message) => dataRef.current.setError(message),
     });
-  }, [id, registry, role, scopeId, source]);
-  const value = { ...data, source, sourceId: id };
+  }, [id, manual, registry, role, scopeId, source]);
+  const reloadLinked = async (query?: Record<string, unknown>) => {
+    const link = parentLinkRef.current;
+    if (link?.isChild(id)) {
+      const parentQuery = link.parentQuery(id);
+      if (!parentQuery) {
+        dataRef.current.write({ records: [], total: 0, query: {} });
+        return { data: dataRef.current.live().data, records: [], total: 0, query: {} };
+      }
+      const own = query ?? stripParentQuery(dataRef.current.live().query, parentQuery);
+      return dataRef.current.reload(mergeParentQuery(own, parentQuery));
+    }
+    return dataRef.current.reload(query);
+  };
+  const value = { ...data, source, sourceId: id, reload: reloadLinked };
   return createElement(PageDataContext.Provider, { value }, children);
 }
 
